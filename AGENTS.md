@@ -1,0 +1,49 @@
+# AGENTS.md — Tender247 Dealer Tool (Akademika)
+
+Read this file first, then read HANDOFF.md. Both Claude Code and Codex work on this project, one at a time.
+
+## What this tool does
+1. Logs into Tender247 with Akademika's account.
+2. Searches tenders by our keywords (see `config/keywords.txt`).
+3. Downloads each tender's Excel files and documents.
+4. Files them into `data/tenders/<Category>/<Year>/<Tender ID>/`.
+5. Reads the Excels and pulls the needed fields (bidder, price, rank, winner, buyer, state, date) into one SQLite database: `data/tenders.db`.
+6. Shows everything in a Streamlit dashboard with a manual **Refresh** button, filters, and a dealer view (dealer/partner, competitor, occasional).
+
+## Project layout
+```
+config/        keywords.txt, categories.yaml, dealer_rules.yaml, .env (login – never commit)
+collector/     login + search + download (Selenium)
+parser/        reads downloaded Excels into the database
+dashboard/     Streamlit app (app.py)
+data/          downloads + tenders.db (never commit)
+tests/         sample Excels + tests
+```
+
+## How to run
+```bash
+pip install -r requirements.txt --break-system-packages
+python -m collector.run        # download new tenders
+python -m parser.run           # read Excels into the database
+streamlit run dashboard/app.py # open the dashboard
+pytest                         # run tests
+```
+
+## Rules
+- Read HANDOFF.md before changing anything.
+- Commit to git after every working step, with a clear message.
+- Never commit `config/.env` or anything in `data/`.
+- Be gentle with Tender247: wait 3–5 seconds between tenders; never run parallel downloads.
+- Do not re-download a tender already in the database.
+- Keep changes small. If a big design change is needed, write it under "Questions for Dhananjay" in HANDOFF.md instead of doing it.
+- Only one agent works at a time. Never run Claude Code and Codex on this folder together.
+
+## Before you stop (always — finished, stuck, or out of usage)
+Update HANDOFF.md:
+1. What you did this session
+2. What is half-done (file + function)
+3. The exact next step, written as an instruction
+4. The command to check it works
+5. Open bugs and questions for Dhananjay
+
+Then commit: `git add -A && git commit -m "handoff: <short summary>"`
