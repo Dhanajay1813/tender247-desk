@@ -10,13 +10,10 @@ Newest entry on top. Every agent adds an entry before stopping.
 - **Last updated:** 2026-12-04
 
 ## Next step (do this first)
-1. Get Dhananjay's answer on the Cloudflare login (see Questions). If "log in by hand": change
-   `collector/run.py: login()` to open the home page, wait (up to ~5 min) for the URL to contain `/auth/`,
-   with a printed message asking the person to pass the check and log in. Do NOT add stealth/anti-bot-evasion tools.
-2. Then test: `python -m collector.run --stream results --category Drone_UAV --limit 2`.
-3. Company data (new request): on one real result page, find what a bidder name in the
-   "Participants Bidders" table links to (company profile?). Then add a `companies` table + folder
-   `data/companies/<Company>/` saving that page's data. Not built yet: page never seen.
+1. Wait for Dhananjay's choice (a) or (b) under Questions. Do not try to get round Cloudflare.
+2. If (b): add an "import" command (e.g. `python -m collector.import_files <folder>`) that takes files saved by hand
+   (Download All Documents ZIPs, results Excel, saved result pages) and files them with `collector/docs.py` + the parser.
+3. Company data (request): needs a look at a real result page in normal Chrome to see where company details are.
 
 ## Check it works
 ```bash
@@ -38,11 +35,14 @@ streamlit run dashboard/app.py    # opens the dashboard
 - None in code. All gaps are config values marked TODO.
 
 ## Open bugs
-- **Login blocked:** www.tender247.com now shows a Cloudflare "Performing security verification" page to the
-  Selenium browser; login form never appears (`login()` fails on `input[name=emailId]`). Seen 2026-12-04.
+- **Login blocked:** www.tender247.com shows a Cloudflare "Performing security verification" page to the
+  Selenium browser and never lets it through: not after 60 s, not in a fresh window, and not even when a person
+  is at the window (it just spins). `login()` now waits for a person (commit 7fb9307), but that does not help.
+  Getting round the check (stealth drivers, hiding automation) is NOT an option: it evades the site's bot protection.
 
 ## Questions for Dhananjay
-- Cloudflare check blocks the automatic login. OK to switch to: tool opens Chrome, you pass the check and log in by hand, tool continues?
+- Cloudflare blocks the tool's browser completely. Choose: (a) ask Tender247 for an export/API or to allow automated
+  access for our account; or (b) semi-manual: Dhananjay downloads in normal Chrome, the tool files, renames, parses and shows them.
 - Company data: where on Tender247 is it (click a bidder name on a result? a "Company"/"Competitor" menu)? Which fields do you want?
 - Sample Excels from 2–3 tenders (to confirm `config/field_map.yaml`)
 - Keyword list
