@@ -122,3 +122,54 @@ def test_old_database_gets_new_columns(tmp_root):
     con = common.db()
     cols = {r[1] for r in con.execute("PRAGMA table_info(tenders)")}
     assert {"stream", "source", "stage", "org_tender_id", "emd"} <= cols
+
+
+SAVED_RESULT_PAGE = """<!DOCTYPE html>
+<!-- saved from url=(0061)https://www.tender247.com/auth/result/555123/drone-survey-kit -->
+<html><body>
+<span class="text-[18px] font-semibold">Pune Municipal Corporation</span>
+<div><p>Brief :</p><p>Supply of survey drone kit</p></div>
+<div><span>Site Location</span><span>Pune, Maharashtra</span></div>
+<div><span>Contract Value</span><span>₹ 4.50 Lakh</span></div>
+<div><span>Result Stage</span><span>AOC</span></div>
+<div><span>Website</span><span><a href="https://bidplus.gem.gov.in/">open</a></span></div>
+<table><tr><th>Company Name</th><th>Rates</th><th>Rank</th></tr>
+<tr><td>Alpha Drones Pvt Ltd</td><td>₹ 4.10 Lakh</td><td>L1</td></tr>
+<tr><td>Beta Aero</td><td>₹ 4.40 Lakh</td><td>L2</td></tr></table>
+</body></html>"""
+
+
+def test_import_saved_result_page(tmp_root, monkeypatch):
+    import zipfile
+    from collector import importer
+    from parser.run import main as parse_all
+    real = common.settings
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), tenders_dir=str(tmp_root / "tenders"),
+                          import_dir=str(tmp_root / "import"))
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    drop = tmp_root / "import" / "Drone_UAV"
+    drop.mkdir(parents=True)
+    (drop / "Supply of survey drone kit.html").write_text(SAVED_RESULT_PAGE, encoding="utf-8")
+    (drop / "Supply of survey drone kit_files").mkdir()
+    with zipfile.ZipFile(drop / "docs.zip", "w") as zf:
+        zf.writestr("BOQ.xlsx", b"not really excel")
+    importer.main()
+    parse_all()
+
+    con = common.db()
+    t = con.execute("SELECT * FROM tenders").fetchone()
+    assert t["tender_id"] == "R555123" and t["stream"] == "results" and t["source"] == "GeM"
+    assert t["buyer"] == "Pune Municipal Corporation" and t["state"] == "Maharashtra" and t["value"] == 450000
+    assert t["title"] == "Supply of survey drone kit" and t["stage"] == "AOC"
+    bids = con.execute("SELECT bidder, rank, is_winner FROM bids ORDER BY rank").fetchall()
+    assert [tuple(b) for b in bids] == [("Alpha Drones Pvt Ltd", 1, 1), ("Beta Aero", 2, 0)]
+    kinds = {r[0] for r in con.execute("SELECT doc_type FROM documents")}
+    assert kinds == {"Bidders", "Page", "BOQ"}
+    assert list(drop.iterdir()) == []          # everything filed or parked in _done
+    importer.main()                            # running again changes nothing
+    assert con.execute("SELECT COUNT(*) FROM tenders").fetchone()[0] == 1

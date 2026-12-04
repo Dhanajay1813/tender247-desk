@@ -5,20 +5,22 @@ Newest entry on top. Every agent adds an entry before stopping.
 ---
 
 ## Current status
-- **Overall:** Collector mapped to live Tender247 (Profile Query categories, tenders + results parts, document typing). Never completed a real run: **blocked by Cloudflare bot check** (see Open bugs).
+- **Overall:** Automatic collector is blocked by Tender247's Cloudflare check, so the tool now works semi-manually: Dhananjay saves pages + ZIPs in normal Chrome, `python -m collector.importer` files them. Not yet tried on a real saved page.
 - **Last worked by:** Claude Code
 - **Last updated:** 2026-12-04
 
 ## Next step (do this first)
-1. Wait for Dhananjay's choice (a) or (b) under Questions. Do not try to get round Cloudflare.
-2. If (b): add an "import" command (e.g. `python -m collector.import_files <folder>`) that takes files saved by hand
-   (Download All Documents ZIPs, results Excel, saved result pages) and files them with `collector/docs.py` + the parser.
-3. Company data (request): needs a look at a real result page in normal Chrome to see where company details are.
+1. Dhananjay saves 1-2 real result pages (Ctrl+S -> "Webpage, Complete") + their "Download All Documents" ZIPs
+   into `data/import/Drone_UAV/`. Run `python -m collector.importer` then `python -m parser.run`.
+   Check buyer/state/value/bidders came through; if a field is empty, fix its xpath in `config/settings.yaml`
+   by looking at the saved HTML. Check what name the ZIP gets (for pairing several tenders in one folder).
+2. Company data (request): in a saved result page, see what a bidder name links to. Then add a `companies`
+   table + `data/companies/<Company>/` folder from saved company pages (same import idea).
 
 ## Check it works
 ```bash
-pytest -q                         # 6 tests, all must pass
-python -m collector.run           # prints "Setup needed: ..." until step 1-3 are done
+pytest -q                         # 12 tests, all must pass
+python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
 
@@ -41,8 +43,6 @@ streamlit run dashboard/app.py    # opens the dashboard
   Getting round the check (stealth drivers, hiding automation) is NOT an option: it evades the site's bot protection.
 
 ## Questions for Dhananjay
-- Cloudflare blocks the tool's browser completely. Choose: (a) ask Tender247 for an export/API or to allow automated
-  access for our account; or (b) semi-manual: Dhananjay downloads in normal Chrome, the tool files, renames, parses and shows them.
 - Company data: where on Tender247 is it (click a bidder name on a result? a "Company"/"Competitor" menu)? Which fields do you want?
 - Sample Excels from 2–3 tenders (to confirm `config/field_map.yaml`)
 - Keyword list
@@ -52,6 +52,7 @@ streamlit run dashboard/app.py    # opens the dashboard
 - Does our Tender247 plan include Excel export or an API?
 
 ## Decisions made
+- 2026-12-04: Semi-manual collection (save pages by hand + importer); Tender247 API too expensive; no bot-check workarounds
 - SQLite database in `data/tenders.db`
 - Streamlit dashboard with manual Refresh (no auto-refresh)
 - 3–5 second random wait between tenders; one browser, no parallel downloads
@@ -65,8 +66,11 @@ streamlit run dashboard/app.py    # opens the dashboard
 ### 2026-12-04 — Claude Code
 - **Did:** Committed the previous (unrecorded) session's work: live selectors, Profile Query categories, tenders/results parts, `collector/docs.py` (unzip + rename documents by type), dashboard Part/Source/Documents. 11 tests pass. Tried a live run: blocked by Cloudflare.
 - **New request from Dhananjay:** for every result, save all bidder company names (already done: Participants Bidders table -> `<..>_Bidders.csv` -> `bids` table, whether or not Akademika bid) AND each company's data from Tender247 into a companies folder.
-- **Half-done:** nothing in code.
-- **Check:** `pytest -q`
+- **Then:** Cloudflare blocked the robot browser completely (even with a person passing the check). Dhananjay chose
+  semi-manual (API too expensive). Built `collector/importer.py` (reads saved pages with the same xpaths,
+  pairs ZIPs, files via shared `store_item()` in `collector/run.py`). Dashboard Refresh now runs importer + parser.
+- **Half-done:** nothing; importer only tested on a made-up page.
+- **Check:** `pytest -q` (12 tests)
 
 ### 2026-12-04 — Claude (claude.ai chat)
 - **Did:** Built v0.1: config files, database, collector, parser, dashboard, 6 tests. Tested end-to-end with a made-up tender (parser → dashboard). Fixed price parsing bug ("Rs. 2,50,000").

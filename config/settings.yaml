@@ -96,4 +96,5 @@ paths:
   data_dir: "data"
   tenders_dir: "data/tenders"
   inbox_dir: "data/_inbox"          # browser downloads land here first
+  import_dir: "data/import"         # pages + ZIPs saved by hand: data/import/<Category>/...
   db: "data/tenders.db"

@@ -25,7 +25,8 @@ tests/         sample Excels + tests
 ## How to run
 ```bash
 pip install -r requirements.txt --break-system-packages
-python -m collector.run        # download new tenders
+python -m collector.importer   # file pages/ZIPs saved by hand into data/import/<Category>/
+python -m collector.run        # automatic download - BLOCKED by Tender247's Cloudflare check (see HANDOFF)
 python -m parser.run           # read Excels into the database
 streamlit run dashboard/app.py # open the dashboard
 pytest                         # run tests
@@ -35,6 +36,7 @@ pytest                         # run tests
 - Read HANDOFF.md before changing anything.
 - Commit to git after every working step, with a clear message.
 - Never commit `config/.env` or anything in `data/`.
+- Never try to get round Tender247's security check (no stealth drivers / hiding automation).
 - Be gentle with Tender247: wait 3–5 seconds between tenders; never run parallel downloads.
 - Do not re-download a tender already in the database.
 - Keep changes small. If a big design change is needed, write it under "Questions for Dhananjay" in HANDOFF.md instead of doing it.

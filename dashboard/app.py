@@ -30,8 +30,9 @@ def load():
 # ---- Refresh -------------------------------------------------------------
 with st.sidebar:
     st.header("Update data")
-    if st.button("Refresh (download new tenders)", type="primary", width="stretch"):
-        for step in (["-m", "collector.run"], ["-m", "parser.run"]):
+    st.caption("Save pages + ZIPs from Tender247 into data/import/<Category>/, then press Refresh.")
+    if st.button("Refresh (file saved tenders)", type="primary", width="stretch"):
+        for step in (["-m", "collector.importer"], ["-m", "parser.run"]):
             with st.status(f"Running {step[1]}…", expanded=True) as s:
                 r = subprocess.run([sys.executable, *step], cwd=ROOT, capture_output=True, text=True)
                 st.code((r.stdout + r.stderr)[-4000:] or "(no output)")
@@ -45,7 +46,7 @@ with st.sidebar:
 tenders, bids, documents = load()
 
 if tenders.empty:
-    st.info("No tenders yet. Fill the setup in config/, then press Refresh.")
+    st.info("No tenders yet. Save Tender247 pages and ZIPs into data/import/<Category>/, then press Refresh.")
     st.stop()
 
 # ---- Filters -------------------------------------------------------------

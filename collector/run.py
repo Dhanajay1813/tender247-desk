@@ -262,16 +262,20 @@ def _bid_rows(d, sel: str) -> list[list[str]]:
     return rows
 
 
-def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str | None) -> str:
-    """Save one tender/result. Returns a one-line summary."""
-    t = cfg["tender247"]
-    s, sc = t["selectors"], t["streams"][stream]
-    iid = item_id(url)
+def _rel(p: Path) -> str:
+    try:
+        return str(p.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(p)
+
+
+def store_item(con, cfg, stream: str, category: str, iid: str, url: str, fields: dict, title: str | None,
+               buyer: str | None, site: str | None, bid_rows: list[list[str]], downloads: list[Path],
+               keyword: str | None = None, extra_docs: list[dict] | None = None) -> str:
+    """File one tender/result (from the live site or from a saved page) and add it to the database."""
+    sc = cfg["tender247"]["streams"][stream]
     tid = sc["id_prefix"] + iid
-    d.get(url)
-    time.sleep(6)
-    f = {k: _text(d, sel) for k, sel in sc.get("fields", {}).items()}
-    site = next((a.get_attribute("href") for a in _find(d, s["website_link"], many=True)), None)
+    f = fields
     source = source_name(site, f.get("org_tender_id"))
     closing = _date_iso(f.get("closing_date"), url)
     year = (closing or now())[:4]
@@ -280,14 +284,46 @@ def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str
     prefix = f"{category}_{source}_{tid}"
 
     docs: list[dict] = []
-    if stream == "results" and sc.get("bids_table"):
-        rows = _bid_rows(d, sc["bids_table"])
-        if len(rows) > 1:
-            bfile = folder / f"{prefix}_Bidders.csv"
-            with open(bfile, "w", newline="", encoding="utf-8") as fh:
-                csv.writer(fh).writerows(rows)
-            docs.append({"path": bfile, "doc_type": "Bidders", "original_name": "page: Participants Bidders"})
+    if len(bid_rows) > 1:
+        bfile = folder / f"{prefix}_Bidders.csv"
+        with open(bfile, "w", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerows(bid_rows)
+        docs.append({"path": bfile, "doc_type": "Bidders", "original_name": "page: Participants Bidders"})
+    for x in extra_docs or []:
+        dest = folder / f"{prefix}_{x['doc_type']}{x['path'].suffix.lower()}"
+        x["path"].replace(dest)
+        docs.append({**x, "path": dest})
+    if downloads:
+        docs += file_documents(downloads, folder, prefix)
 
+    state = f.get("state")
+    con.execute(
+        "INSERT INTO tenders(tender_id,title,buyer,state,category,closing_date,value,url,folder,keyword,fetched_at,"
+        " stream,source,stage,org_tender_id,emd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (tid, title or "", buyer, state.split(",")[-1].strip() if state else None, category, closing,
+         to_number(f.get("value")), url, _rel(folder), keyword, now(),
+         stream, source, f.get("stage"), f.get("org_tender_id"), to_number(f.get("emd"))),
+    )
+    for doc in docs:
+        con.execute("INSERT INTO documents(tender_id,path,kind,doc_type,original_name) VALUES (?,?,?,?,?)",
+                    (tid, _rel(doc["path"]), doc["path"].suffix.lower().lstrip("."),
+                     doc["doc_type"], doc["original_name"]))
+    con.commit()
+    kinds = ", ".join(sorted({x["doc_type"] for x in docs})) or "no files"
+    return f"{tid} [{source}] {kinds}"
+
+
+def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str | None) -> str:
+    """Save one tender/result from the live site. Returns a one-line summary."""
+    t = cfg["tender247"]
+    s, sc = t["selectors"], t["streams"][stream]
+    d.get(url)
+    time.sleep(6)
+    fields = {k: _text(d, sel) for k, sel in sc.get("fields", {}).items()}
+    site = next((a.get_attribute("href") for a in _find(d, s["website_link"], many=True)), None)
+    rows = _bid_rows(d, sc["bids_table"]) if sc.get("bids_table") else []
+
+    got: list[Path] = []
     if cfg["collector"].get("download_documents", True):
         inbox = path("inbox_dir")
         for old in inbox.iterdir():
@@ -296,26 +332,10 @@ def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str
         if links:
             _click(d, links[0])
             got = _wait_download(inbox, cfg["collector"]["download_timeout_sec"])
-            docs += file_documents(got, folder, prefix)
         else:
             print("    (no Download All Documents link)")
-
-    state = f.get("state")
-    con.execute(
-        "INSERT INTO tenders(tender_id,title,buyer,state,category,closing_date,value,url,folder,keyword,fetched_at,"
-        " stream,source,stage,org_tender_id,emd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (tid, _text(d, s["title"]) or "", _text(d, s["buyer"]),
-         state.split(",")[-1].strip() if state else None, category, closing, to_number(f.get("value")),
-         url, str(folder.relative_to(ROOT)), keyword, now(),
-         stream, source, f.get("stage"), f.get("org_tender_id"), to_number(f.get("emd"))),
-    )
-    for doc in docs:
-        con.execute("INSERT INTO documents(tender_id,path,kind,doc_type,original_name) VALUES (?,?,?,?,?)",
-                    (tid, str(doc["path"].relative_to(ROOT)), doc["path"].suffix.lower().lstrip("."),
-                     doc["doc_type"], doc["original_name"]))
-    con.commit()
-    kinds = ", ".join(sorted({x["doc_type"] for x in docs})) or "no files"
-    return f"{tid} [{source}] {kinds}"
+    return store_item(con, cfg, stream, category, item_id(url), url, fields, _text(d, s["title"]),
+                      _text(d, s["buyer"]), site, rows, got, keyword)
 
 
 def main(streams: list[str], categories: list[str] | None, keyword: str | None, limit: int | None) -> None:
