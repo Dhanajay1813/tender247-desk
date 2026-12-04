@@ -5,17 +5,18 @@ Newest entry on top. Every agent adds an entry before stopping.
 ---
 
 ## Current status
-- **Overall:** v0.1 built and tested with made-up files. Not yet run against real Tender247.
-- **Last worked by:** Claude (claude.ai chat)
+- **Overall:** Collector mapped to live Tender247 (Profile Query categories, tenders + results parts, document typing). Never completed a real run: **blocked by Cloudflare bot check** (see Open bugs).
+- **Last worked by:** Claude Code
 - **Last updated:** 2026-12-04
 
 ## Next step (do this first)
-1. Fill `config/settings.yaml` → `login_url`, `search_url` and every `selectors:` value marked TODO,
-   by inspecting the real Tender247 pages (logged in, in Chrome DevTools).
-2. Copy `config/.env.example` to `config/.env` and add the Tender247 login.
-3. Add 1 keyword to `config/keywords.txt` and test: `python -m collector.run --keyword "<keyword>"`.
-4. Open a downloaded Excel in `data/tenders/...`, compare its column headers with
-   `config/field_map.yaml`, add any missing header names, then `python -m parser.run --all`.
+1. Get Dhananjay's answer on the Cloudflare login (see Questions). If "log in by hand": change
+   `collector/run.py: login()` to open the home page, wait (up to ~5 min) for the URL to contain `/auth/`,
+   with a printed message asking the person to pass the check and log in. Do NOT add stealth/anti-bot-evasion tools.
+2. Then test: `python -m collector.run --stream results --category Drone_UAV --limit 2`.
+3. Company data (new request): on one real result page, find what a bidder name in the
+   "Participants Bidders" table links to (company profile?). Then add a `companies` table + folder
+   `data/companies/<Company>/` saving that page's data. Not built yet: page never seen.
 
 ## Check it works
 ```bash
@@ -37,9 +38,12 @@ streamlit run dashboard/app.py    # opens the dashboard
 - None in code. All gaps are config values marked TODO.
 
 ## Open bugs
-- None known. Collector has never run against Tender247, so expect selector/timing fixes.
+- **Login blocked:** www.tender247.com now shows a Cloudflare "Performing security verification" page to the
+  Selenium browser; login form never appears (`login()` fails on `input[name=emailId]`). Seen 2026-12-04.
 
 ## Questions for Dhananjay
+- Cloudflare check blocks the automatic login. OK to switch to: tool opens Chrome, you pass the check and log in by hand, tool continues?
+- Company data: where on Tender247 is it (click a bidder name on a result? a "Company"/"Competitor" menu)? Which fields do you want?
 - Sample Excels from 2–3 tenders (to confirm `config/field_map.yaml`)
 - Keyword list
 - Category names to keep + words for each (`config/categories.yaml`)
@@ -57,6 +61,12 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-04 — Claude Code
+- **Did:** Committed the previous (unrecorded) session's work: live selectors, Profile Query categories, tenders/results parts, `collector/docs.py` (unzip + rename documents by type), dashboard Part/Source/Documents. 11 tests pass. Tried a live run: blocked by Cloudflare.
+- **New request from Dhananjay:** for every result, save all bidder company names (already done: Participants Bidders table -> `<..>_Bidders.csv` -> `bids` table, whether or not Akademika bid) AND each company's data from Tender247 into a companies folder.
+- **Half-done:** nothing in code.
+- **Check:** `pytest -q`
 
 ### 2026-12-04 — Claude (claude.ai chat)
 - **Did:** Built v0.1: config files, database, collector, parser, dashboard, 6 tests. Tested end-to-end with a made-up tender (parser → dashboard). Fixed price parsing bug ("Rs. 2,50,000").
