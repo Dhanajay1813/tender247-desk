@@ -1,5 +1,6 @@
-"""Log into Tender247 and save new tenders and results, per Profile Query (category).
+"""Slow Tender247 collector using a saved Chrome login (v0.2 rules), per Profile Query (category).
 
+    python -m collector.run --login                          # once / when login expires: log in yourself
     python -m collector.run                                  # both parts, every category
     python -m collector.run --stream results --category Drone_UAV --limit 2
     python -m collector.run --keyword "UAV" --limit 3        # also narrow the list by a word
@@ -8,13 +9,13 @@ Parts ("streams"):  tenders = Tender > Indian (new tenders)   results = Result >
 Saves into data/tenders/<Category>/<Tenders|Results>/<Year>/<Source>_<ID>/ with files named
 <Category>_<Source>_<ID>_<Type>.<ext> (BOQ, TechSpec, TenderDoc, Corrigendum, Bidders, Other).
 
-Needs: config/.env (login) and config/settings.yaml.
+If Tender247 shows a challenge / block page, the run STOPS (exit code 3). Do not retry straight
+away - wait a few hours. The tool never tries to get past such a page.
 """
 from __future__ import annotations
 
 import argparse
 import csv
-import os
 import random
 import re
 import sys
@@ -23,9 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from dotenv import load_dotenv
-
-from common import CONFIG, ROOT, db, now, path, safe_name, settings, source_name
+from common import ROOT, db, now, path, safe_name, settings, source_name
 from collector.docs import file_documents
 from parser.excel import to_number
 
@@ -34,6 +33,24 @@ STREAM_FOLDER = {"tenders": "Tenders", "results": "Results"}
 
 class SetupError(RuntimeError):
     pass
+
+
+class Blocked(RuntimeError):
+    pass
+
+
+def is_blocked(title: str, body: str, signals: list[str]) -> bool:
+    hay = f"{title} {body[:3000]}".lower()
+    return any(sig.lower() in hay for sig in signals)
+
+
+def _get(d, cfg, url: str, wait: float = 3) -> None:
+    """Open a page; stop the whole run if the site shows a challenge/block page."""
+    d.get(url)
+    time.sleep(wait)
+    body = d.find_element("tag name", "body").text if d.find_elements("tag name", "body") else ""
+    if is_blocked(d.title, body, cfg["collector"]["stop_signals"]):
+        raise Blocked(f"Tender247 showed a challenge/block page at {url}")
 
 
 # ---- small Selenium helpers ------------------------------------------------
@@ -68,7 +85,11 @@ def _pause(cfg):
 
 
 # ---- setup -------------------------------------------------------------------
-def _check_setup(cfg: dict) -> None:
+def _profile_dir(cfg) -> Path:
+    return (ROOT / cfg["collector"]["chrome_profile_dir"]).resolve()
+
+
+def _check_setup(cfg: dict, need_login: bool = True) -> None:
     t = cfg["tender247"]
     missing = [k for k, v in t["selectors"].items() if v == "TODO"]
     missing += [k for k in ("login_url",) if t.get(k) in (None, "TODO")]
@@ -76,9 +97,8 @@ def _check_setup(cfg: dict) -> None:
         raise SetupError("Fill these in config/settings.yaml first: " + ", ".join(missing))
     if not cfg.get("profiles"):
         raise SetupError("Add at least one category under 'profiles' in config/settings.yaml")
-    load_dotenv(CONFIG / ".env")
-    if not os.getenv("TENDER247_USER") or not os.getenv("TENDER247_PASSWORD"):
-        raise SetupError("Put TENDER247_USER and TENDER247_PASSWORD in config/.env (see config/.env.example)")
+    if need_login and not _profile_dir(cfg).exists():
+        raise SetupError("No saved login yet. Run: python -m collector.run --login")
 
 
 def _driver(cfg: dict):
@@ -89,8 +109,8 @@ def _driver(cfg: dict):
     if cfg["collector"]["headless"]:
         opts.add_argument("--headless=new")
     opts.add_argument("--window-size=1400,1000")
-    # Own Chrome profile: remembers the passed security check and the login between runs.
-    opts.add_argument(f"--user-data-dir={(path('data_dir') / 'chrome_profile').resolve()}")
+    # Saved Chrome profile: keeps the login you made with --login.
+    opts.add_argument(f"--user-data-dir={_profile_dir(cfg)}")
     opts.add_experimental_option("prefs", {
         "download.default_directory": inbox,
         "download.prompt_for_download": False,
@@ -102,54 +122,22 @@ def _driver(cfg: dict):
 
 
 # ---- site steps ----------------------------------------------------------------
-def _security_check(d) -> bool:
-    return "just a moment" in d.title.lower() or "security verification" in d.page_source.lower()
-
-
-def _logged_in(d, cfg) -> bool:
-    return cfg["tender247"].get("after_login_url_contains", "/auth/") in d.current_url
-
-
-def login(d, cfg, wait_minutes: int = 5) -> None:
-    """Open Tender247 and log in. If the Cloudflare security check appears, a person must pass it
-    in the Chrome window (the tool never tries to get round it); the tool then fills in the login."""
-    t = cfg["tender247"]
-    s = t["selectors"]
-    d.get(t["login_url"])
-    time.sleep(4)
-    end = time.time() + wait_minutes * 60
-    if _security_check(d):
-        print(">>> Tender247 security check: please pass it in the Chrome window (tick the box if shown).")
-        print(f"    Waiting up to {wait_minutes} min ...")
-        while _security_check(d):
-            if time.time() > end:
-                raise RuntimeError("Security check was not passed in time")
-            time.sleep(2)
-        time.sleep(3)
-    d.get(t["base_url"] + "/auth/tender")       # already logged in from an earlier run?
-    time.sleep(5)
-    if _logged_in(d, cfg) and not _security_check(d):
-        print("Already logged in.")
-        return
-    d.get(t["login_url"])
-    time.sleep(4)
+def manual_login(cfg) -> None:
+    """You log in yourself (OTP/captcha too) in the Chrome window; the login is kept in the saved profile."""
+    d = _driver(cfg)
     try:
-        if s.get("login_open"):
-            btn = [b for b in _find(d, s["login_open"], many=True) if b.size["width"]]
-            if btn:
-                _click(d, btn[0])
-                time.sleep(2)
-        _find(d, s["login_user"]).send_keys(os.environ["TENDER247_USER"].strip())
-        _find(d, s["login_password"]).send_keys(os.environ["TENDER247_PASSWORD"].strip())
-        _click(d, _find(d, s["login_submit"]))
-    except Exception:
-        print(">>> Could not fill the login automatically: please log in in the Chrome window.")
-    while time.time() < end:
-        time.sleep(2)
-        if _logged_in(d, cfg) and not _security_check(d):
-            print("Logged in.")
-            return
-    raise RuntimeError("Login did not finish - check the login in config/.env")
+        d.get(cfg["tender247"]["login_url"])
+        input("\nChrome is open. Log in to Tender247 yourself, then come back here and press Enter... ")
+        print("Saved. Future runs reuse this login from", cfg["collector"]["chrome_profile_dir"])
+    finally:
+        d.quit()
+
+
+def check_logged_in(d, cfg) -> None:
+    t = cfg["tender247"]
+    _get(d, cfg, t["base_url"] + "/auth/tender", wait=5)
+    if t.get("after_login_url_contains", "/auth/") not in d.current_url:
+        raise SetupError("Not logged in (login expired?). Run: python -m collector.run --login")
 
 
 def select_profile(d, cfg, match: str) -> None:
@@ -177,8 +165,7 @@ def select_profile(d, cfg, match: str) -> None:
 def open_list(d, cfg, stream: str, profile_match: str, keyword: str | None) -> None:
     from selenium.webdriver.common.keys import Keys
     sc = cfg["tender247"]["streams"][stream]
-    d.get(sc["list_url"])
-    time.sleep(7)
+    _get(d, cfg, sc["list_url"], wait=7)
     select_profile(d, cfg, profile_match)
     if sc.get("view_tab"):
         _click(d, _find(d, sc["view_tab"]))
@@ -317,8 +304,7 @@ def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str
     """Save one tender/result from the live site. Returns a one-line summary."""
     t = cfg["tender247"]
     s, sc = t["selectors"], t["streams"][stream]
-    d.get(url)
-    time.sleep(6)
+    _get(d, cfg, url, wait=6)
     fields = {k: _text(d, sel) for k, sel in sc.get("fields", {}).items()}
     site = next((a.get_attribute("href") for a in _find(d, s["website_link"], many=True)), None)
     rows = _bid_rows(d, sc["bids_table"]) if sc.get("bids_table") else []
@@ -338,10 +324,11 @@ def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str
                       _text(d, s["buyer"]), site, rows, got, keyword)
 
 
-def main(streams: list[str], categories: list[str] | None, keyword: str | None, limit: int | None) -> None:
+def main(streams: list[str], categories: list[str] | None, keyword: str | None, limit: int | None) -> int:
     cfg = settings()
     _check_setup(cfg)
-    limit = limit or cfg["collector"]["max_new_per_category"]
+    c = cfg["collector"]
+    limit = limit or c["max_new_per_category"]
     profiles = {k: v for k, v in cfg["profiles"].items() if not categories or k in categories}
     if not profiles:
         raise SetupError(f"No category named {categories}; choose from: {', '.join(cfg['profiles'])}")
@@ -349,42 +336,58 @@ def main(streams: list[str], categories: list[str] | None, keyword: str | None, 
     d = _driver(cfg)
     new = 0
     try:
-        login(d, cfg)
+        check_logged_in(d, cfg)
         for stream in streams:
             for category, matches in profiles.items():
                 match = (matches or {}).get(stream)
-                if not match:
+                if not match or new >= c["max_tenders_per_run"]:
                     continue
                 label = f"[{stream} / {category}{' / ' + keyword if keyword else ''}]"
                 try:
                     open_list(d, cfg, stream, match, keyword)
                     links = new_links(d, cfg, con, stream, limit)
+                except Blocked:
+                    raise
                 except Exception as e:
                     print(f"{label} ! could not read the list: {e}")
                     continue
                 print(f"{label} {len(links)} new")
                 for url in links:
+                    if new >= c["max_tenders_per_run"]:
+                        print(f"Reached max_tenders_per_run ({c['max_tenders_per_run']}). Run again later.")
+                        break
                     try:
                         print(f"  + {collect_item(d, cfg, con, stream, category, url, keyword)}")
                         new += 1
+                    except Blocked:
+                        raise
                     except Exception as e:
                         print(f"  ! {url}: {str(e).splitlines()[0]}")
                     _pause(cfg)
+    except Blocked as e:
+        print(f"\nSTOPPED: {e}\nNothing is lost - progress is saved. Wait a few hours before the next run.")
+        return 3
     finally:
         d.quit()
         con.close()
     print(f"Done. {new} new item(s).")
+    return 0
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--login", action="store_true", help="open Chrome so you can log in by hand (saved)")
     ap.add_argument("--stream", choices=["tenders", "results", "both"], default="both")
     ap.add_argument("--category", action="append", help="category name from settings.yaml profiles (repeatable)")
     ap.add_argument("--keyword", help="also narrow each list by this word")
     ap.add_argument("--limit", type=int, help="max new items per category per part (default: settings.yaml)")
     a = ap.parse_args()
     try:
-        main(["tenders", "results"] if a.stream == "both" else [a.stream], a.category, a.keyword, a.limit)
+        if a.login:
+            _check_setup(settings(), need_login=False)
+            manual_login(settings())
+            sys.exit(0)
+        sys.exit(main(["tenders", "results"] if a.stream == "both" else [a.stream], a.category, a.keyword, a.limit))
     except SetupError as e:
         print(f"Setup needed: {e}")
         sys.exit(2)

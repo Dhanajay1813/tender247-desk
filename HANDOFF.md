@@ -5,21 +5,24 @@ Newest entry on top. Every agent adds an entry before stopping.
 ---
 
 ## Current status
-- **Overall:** Automatic collector is blocked by Tender247's Cloudflare check, so the tool now works semi-manually: Dhananjay saves pages + ZIPs in normal Chrome, `python -m collector.importer` files them. Not yet tried on a real saved page.
+- **Overall:** v0.2 merged (2026-12-04): saved manual login (`--login`), slow pacing (10–15 s), run cap, STOP on any block page.
+  Tender247's Cloudflare check blocked every Selenium-opened Chrome today (even with a person at it), probably
+  raised by the many quick test runs. **Wait several hours before trying again.** Fallback: `collector.importer`.
 - **Last worked by:** Claude Code
 - **Last updated:** 2026-12-04
 
 ## Next step (do this first)
-1. Dhananjay saves 1-2 real result pages (Ctrl+S -> "Webpage, Complete") + their "Download All Documents" ZIPs
-   into `data/import/Drone_UAV/`. Run `python -m collector.importer` then `python -m parser.run`.
-   Check buyer/state/value/bidders came through; if a field is empty, fix its xpath in `config/settings.yaml`
-   by looking at the saved HTML. Check what name the ZIP gets (for pairing several tenders in one folder).
-2. Company data (request): in a saved result page, see what a bidder name links to. Then add a `companies`
-   table + `data/companies/<Company>/` folder from saved company pages (same import idea).
+1. After a few hours' break (not before), Dhananjay runs `python -m collector.run --login`, logs in by hand,
+   presses Enter. If Chrome only shows "Performing security verification" and spins: close it, stop, and use the
+   semi-manual import instead (see `collector/importer.py` docstring). Never add workarounds.
+2. If login works: `python -m collector.run --stream results --category Drone_UAV --limit 2`, then `python -m parser.run`;
+   check bidders/buyer/state in the dashboard; fix any empty field's xpath in `config/settings.yaml`.
+3. Company data (request): see what a bidder name on a result page links to; then add a `companies` table +
+   `data/companies/<Company>/`.
 
 ## Check it works
 ```bash
-pytest -q                         # 12 tests, all must pass
+pytest -q                         # 13 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -62,6 +65,13 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-04 — Claude Code — merged v0.2
+- **Did:** Merged v0.2 (from claude.ai chat, built on v0.1) into the live-mapped code: kept Profile Query categories,
+  results/bidders, document renaming, importer; took v0.2's `--login`, `stop_signals` + `Blocked` (exit 3), slower waits,
+  `max_tenders_per_run`, AGENTS rule. Did NOT take v0.2's queue/searches tables (current collector dedupes by DB instead).
+  Declined: attaching the robot to a normally opened Chrome to get past Cloudflare (Tender247 charges for automated access).
+- **Check:** `pytest -q` (13 tests)
 
 ### 2026-12-04 — Claude Code
 - **Did:** Committed the previous (unrecorded) session's work: live selectors, Profile Query categories, tenders/results parts, `collector/docs.py` (unzip + rename documents by type), dashboard Part/Source/Documents. 11 tests pass. Tried a live run: blocked by Cloudflare.

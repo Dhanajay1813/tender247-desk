@@ -30,7 +30,8 @@ def load():
 # ---- Refresh -------------------------------------------------------------
 with st.sidebar:
     st.header("Update data")
-    st.caption("Save pages + ZIPs from Tender247 into data/import/<Category>/, then press Refresh.")
+    st.caption("Downloading runs from the terminal (slow on purpose): `python -m collector.run`.  \n"
+               "Or save pages + ZIPs into data/import/<Category>/. Refresh files and reads them.")
     if st.button("Refresh (file saved tenders)", type="primary", width="stretch"):
         for step in (["-m", "collector.importer"], ["-m", "parser.run"]):
             with st.status(f"Running {step[1]}…", expanded=True) as s:

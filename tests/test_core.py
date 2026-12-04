@@ -173,3 +173,12 @@ def test_import_saved_result_page(tmp_root, monkeypatch):
     assert list(drop.iterdir()) == []          # everything filed or parked in _done
     importer.main()                            # running again changes nothing
     assert con.execute("SELECT COUNT(*) FROM tenders").fetchone()[0] == 1
+
+
+def test_block_page_detected():
+    from collector.run import is_blocked
+    sig = common.settings()["collector"]["stop_signals"]
+    assert is_blocked("Just a moment...", "", sig)
+    assert is_blocked("www.tender247.com", "Performing security verification", sig)
+    assert is_blocked("Tender247", "Please verify you are human", sig)
+    assert not is_blocked("Tender details - Tender247", "UAV supply tender", sig)

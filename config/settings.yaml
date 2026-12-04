@@ -85,12 +85,22 @@ sources:
   defproc.gov.in: DefProc
 
 collector:
-  wait_between_tenders_sec: [3, 5]  # random wait range, keeps the account safe
+  # v0.2: slow on purpose. Tender247 (Cloudflare) blocked fast test runs on 2026-12-04.
+  wait_between_tenders_sec: [10, 15]
   max_new_per_category: 10          # per category per part per run (override with --limit)
+  max_tenders_per_run: 300          # whole run; stop and continue next time
   max_scrolls: 15                   # list pages load more on scroll
-  headless: false                   # true = no browser window
+  headless: false
   download_timeout_sec: 90
   download_documents: true          # false = save page data only, no ZIPs
+  chrome_profile_dir: data/chrome_profile   # login saved here by: python -m collector.run --login
+  stop_signals:                     # any of these on a page = stop the run (exit code 3)
+    - just a moment
+    - attention required
+    - access denied
+    - verify you are human
+    - too many requests
+    - performing security verification
 
 paths:
   data_dir: "data"
