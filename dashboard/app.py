@@ -22,8 +22,9 @@ def load():
     con = db()
     t = pd.read_sql("SELECT * FROM tenders", con)
     b = pd.read_sql("SELECT * FROM bids", con)
+    docs = pd.read_sql("SELECT * FROM documents", con)
     con.close()
-    return t, b
+    return t, b, docs
 
 
 # ---- Refresh -------------------------------------------------------------
@@ -41,7 +42,7 @@ with st.sidebar:
         r = subprocess.run([sys.executable, "-m", "parser.run", "--all"], cwd=ROOT, capture_output=True, text=True)
         st.code((r.stdout + r.stderr)[-4000:])
 
-tenders, bids = load()
+tenders, bids, documents = load()
 
 if tenders.empty:
     st.info("No tenders yet. Fill the setup in config/, then press Refresh.")
@@ -50,13 +51,20 @@ if tenders.empty:
 # ---- Filters -------------------------------------------------------------
 with st.sidebar:
     st.header("Filters")
+    parts = st.multiselect("Part", sorted(tenders["stream"].dropna().unique()),
+                           help="tenders = new tenders, results = finished tenders with bidders")
     cats = st.multiselect("Category", sorted(tenders["category"].dropna().unique()))
+    sources = st.multiselect("Source portal", sorted(tenders["source"].dropna().unique()))
     states = st.multiselect("State", sorted(tenders["state"].dropna().unique()))
     kws = st.multiselect("Keyword", sorted(tenders["keyword"].dropna().unique()))
     buyer_q = st.text_input("Buyer contains")
     bidder_q = st.text_input("Bidder contains")
 
 t = tenders.copy()
+if parts:
+    t = t[t["stream"].isin(parts)]
+if sources:
+    t = t[t["source"].isin(sources)]
 if cats:
     t = t[t["category"].isin(cats)]
 if states:
@@ -77,7 +85,7 @@ c2.metric("With bid results", b["tender_id"].nunique())
 c3.metric("Bid rows", len(b))
 c4.metric("Unique bidders", b["bidder"].nunique())
 
-tab1, tab2, tab3 = st.tabs(["Dealer view", "Tenders", "Bids"])
+tab1, tab2, tab3, tab4 = st.tabs(["Dealer view", "Tenders", "Bids", "Documents"])
 
 with tab1:
     d = dealer_table(b, t)
@@ -89,7 +97,8 @@ with tab1:
         st.download_button("Download dealer list (CSV)", d.to_csv(index=False), "dealers.csv")
 
 with tab2:
-    show = t[["tender_id", "title", "buyer", "state", "category", "closing_date", "value", "keyword", "folder", "url"]]
+    show = t[["tender_id", "stream", "category", "source", "title", "buyer", "state", "closing_date", "value",
+              "emd", "stage", "org_tender_id", "folder", "url"]]
     st.dataframe(show, width="stretch", hide_index=True,
                  column_config={"url": st.column_config.LinkColumn("Tender247 link")})
     st.download_button("Download tenders (CSV)", show.to_csv(index=False), "tenders.csv")
@@ -99,3 +108,12 @@ with tab3:
     show = show[["tender_id", "title", "buyer", "state", "bidder", "price", "rank", "is_winner", "status", "source_file"]]
     st.dataframe(show.sort_values(["tender_id", "rank"]), width="stretch", hide_index=True)
     st.download_button("Download bids (CSV)", show.to_csv(index=False), "bids.csv")
+
+with tab4:
+    dd = documents[documents["tender_id"].isin(t["tender_id"])]
+    types = st.multiselect("Document type", sorted(dd["doc_type"].dropna().unique()))
+    if types:
+        dd = dd[dd["doc_type"].isin(types)]
+    dd = dd.merge(t[["tender_id", "category", "source", "title"]], on="tender_id", how="left")
+    st.dataframe(dd[["tender_id", "category", "source", "doc_type", "path", "original_name", "title"]],
+                 width="stretch", hide_index=True)

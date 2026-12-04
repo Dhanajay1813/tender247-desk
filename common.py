@@ -90,11 +90,38 @@ CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
 """
 
 
+# Columns added after v0.1; db() adds them to an older database.
+EXTRA_COLUMNS = {
+    "tenders": {"stream": "TEXT", "source": "TEXT", "stage": "TEXT", "org_tender_id": "TEXT", "emd": "REAL"},
+    "documents": {"doc_type": "TEXT", "original_name": "TEXT"},
+}
+
+
 def db() -> sqlite3.Connection:
     con = sqlite3.connect(path("db"))
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    for table, cols in EXTRA_COLUMNS.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, typ in cols.items():
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+    con.commit()
     return con
+
+
+def source_name(url: str | None, org_tender_id: str | None = None) -> str:
+    """Short portal name (GeM, CPPP, ...) from the tender's website link, using settings.yaml 'sources'."""
+    from urllib.parse import urlparse
+    if org_tender_id and str(org_tender_id).upper().startswith("GEM/"):
+        return "GeM"
+    host = (urlparse(url or "").hostname or "").lower().removeprefix("www.")
+    if not host:
+        return "Unknown"
+    for key, name in (settings().get("sources") or {}).items():
+        if host == key or host.endswith("." + key):
+            return name
+    return safe_name(host.split(".")[0])
 
 
 def now() -> str:

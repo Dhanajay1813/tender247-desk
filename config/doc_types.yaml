@@ -1,0 +1,17 @@
+# How downloaded tender documents are sorted and renamed.
+# Each file gets the first type whose words appear in its file name or the start of its text
+# (first page of a PDF, top of an HTML/Excel). Case is ignored. Order matters.
+# File name becomes: <Category>_<Source>_<ID>_<Type>[_2].<ext>
+
+scan_chars: 1500        # how much text from the start of each document is checked
+
+types:
+  Corrigendum: ["corrigendum", "addendum", "amendment"]
+  BOQ: ["boq", "bill of quantit", "bill of material", "price bid", "price schedule", "schedule of rates",
+        "financial bid", "commercial bid"]
+  TechSpec: ["technical specification", "technical specs", "tech spec", "specification", "scope of work",
+             "technical requirement", "technical parameter", "atc", "additional terms"]
+  TenderDoc: ["bid document", "bid details", "notice inviting", "nit", "tender document", "tender notice",
+              "e-tender", "request for proposal", "rfp", "invitation"]
+
+default: Other

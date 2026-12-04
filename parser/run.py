@@ -1,4 +1,4 @@
-"""Read downloaded Excels for every tender not yet parsed.
+"""Read bid sheets (Excel/CSV, incl. the *_Bidders.csv saved from result pages) for every tender not yet parsed.
 
     python -m parser.run          # only new tenders
     python -m parser.run --all    # re-read everything

@@ -36,11 +36,19 @@ def _find_header(df: pd.DataFrame, fields: dict, scan: int) -> tuple[int, dict] 
     return None
 
 
+UNITS = {"cr": 1e7, "crore": 1e7, "crores": 1e7, "lakh": 1e5, "lakhs": 1e5, "lac": 1e5, "lacs": 1e5,
+         "k": 1e3, "thousand": 1e3}
+
+
 def to_number(v) -> float | None:
+    """'Rs. 2,50,000' -> 250000;  '₹ 1.96 Cr.' -> 19600000;  '₹ 72.00 K' -> 72000."""
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return None
-    m = re.search(r"-?\d[\d,]*(?:\.\d+)?", str(v))
-    return float(m.group().replace(",", "")) if m else None
+    m = re.search(r"(-?\d[\d,]*(?:\.\d+)?)\s*([a-zA-Z]+)?", str(v))
+    if not m:
+        return None
+    n = float(m.group(1).replace(",", ""))
+    return round(n * UNITS.get((m.group(2) or "").lower(), 1), 2)
 
 
 def to_rank(v) -> int | None:
@@ -70,7 +78,7 @@ def extract_bids(file: Path) -> list[dict]:
             is_winner = rank == 1 or (status is not None and any(w in norm(status).split() for w in WIN_WORDS))
             rows.append({
                 "bidder": " ".join(str(bidder).split()),
-                "price": to_number(r.iloc[cols["price"]]) if "price" in cols else None,
+                "price": (to_number(r.iloc[cols["price"]]) or None) if "price" in cols else None,  # 0 = not disclosed
                 "rank": rank,
                 "status": status,
                 "is_winner": int(bool(is_winner)),

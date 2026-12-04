@@ -74,3 +74,51 @@ def test_db_schema_creates_tables():
     con = common.db()
     names = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"tenders", "bids", "documents"} <= names
+
+
+def test_to_number_indian_units():
+    assert to_number("₹ 1.96 Cr.") == 19600000
+    assert to_number("₹ 3.93 LAKH") == 393000
+    assert to_number("₹ 72.00 K") == 72000
+    assert to_number("REFER DOCUMENT") is None
+
+
+def test_source_name():
+    assert common.source_name("https://bidplus.gem.gov.in/") == "GeM"
+    assert common.source_name("https://wbtenders.gov.in") == "WB-eTender"
+    assert common.source_name(None, "GEM/2026/B/8302695") == "GeM"
+    assert common.source_name("https://tenders.example-portal.in/x") == "tenders"
+    assert common.source_name(None) == "Unknown"
+
+
+def test_documents_unzipped_typed_and_renamed(tmp_path):
+    import zipfile
+    from collector.docs import file_documents
+    z = tmp_path / "123.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("69854303.html", "<html><body><h1>Notice Inviting Tender</h1></body></html>")
+        zf.writestr("../evil/BOQ_items.csv", "Item,Qty\nKit,2\n")
+        zf.writestr("notes.txt", "nothing special here")
+    out = tmp_path / "out"
+    saved = file_documents([z], out, "Drone_UAV_GeM_T1")
+    names = sorted(p.name for p in out.iterdir())
+    assert names == ["Drone_UAV_GeM_T1_BOQ.csv", "Drone_UAV_GeM_T1_Other.txt", "Drone_UAV_GeM_T1_TenderDoc.html"]
+    assert {s["original_name"] for s in saved} == {"69854303.html", "BOQ_items.csv", "notes.txt"}
+    assert not z.exists()
+
+
+def test_page_bidders_csv_parsed(tmp_path):
+    f = tmp_path / "X_Bidders.csv"
+    f.write_text("Company Name,Rates,Rank\nAlpha Drones,₹ 2.75 Lakh,L1\nBeta Aero,₹ 0,-\n")
+    rows = extract_bids(f)
+    assert rows[0]["bidder"] == "Alpha Drones" and rows[0]["price"] == 275000 and rows[0]["is_winner"] == 1
+    assert rows[1]["price"] is None and rows[1]["rank"] is None
+
+
+def test_old_database_gets_new_columns(tmp_root):
+    con = sqlite3.connect(tmp_root / "t.db")
+    con.execute("CREATE TABLE tenders (tender_id TEXT PRIMARY KEY, title TEXT)")
+    con.commit(); con.close()
+    con = common.db()
+    cols = {r[1] for r in con.execute("PRAGMA table_info(tenders)")}
+    assert {"stream", "source", "stage", "org_tender_id", "emd"} <= cols

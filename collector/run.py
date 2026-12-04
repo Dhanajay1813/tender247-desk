@@ -1,67 +1,65 @@
-"""Log into Tender247, search each keyword, download new tenders' files into category folders.
+"""Log into Tender247 and save new tenders and results, per Profile Query (category).
 
-    python -m collector.run
-    python -m collector.run --keyword "fiber optic trainer"   # one keyword only
+    python -m collector.run                                  # both parts, every category
+    python -m collector.run --stream results --category Drone_UAV --limit 2
+    python -m collector.run --keyword "UAV" --limit 3        # also narrow the list by a word
 
-Needs: config/.env (login), config/keywords.txt, and the selectors in config/settings.yaml.
+Parts ("streams"):  tenders = Tender > Indian (new tenders)   results = Result > Indian (bidders/ranks)
+Saves into data/tenders/<Category>/<Tenders|Results>/<Year>/<Source>_<ID>/ with files named
+<Category>_<Source>_<ID>_<Type>.<ext> (BOQ, TechSpec, TenderDoc, Corrigendum, Bidders, Other).
+
+Needs: config/.env (login) and config/settings.yaml.
 """
 from __future__ import annotations
 
+import argparse
+import csv
 import os
 import random
 import re
-import shutil
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urljoin, urlparse
 
 from dotenv import load_dotenv
 
-from common import CONFIG, ROOT, categorise, db, keywords, now, path, safe_name, settings
+from common import CONFIG, ROOT, db, now, path, safe_name, settings, source_name
+from collector.docs import file_documents
+from parser.excel import to_number
+
+STREAM_FOLDER = {"tenders": "Tenders", "results": "Results"}
 
 
 class SetupError(RuntimeError):
     pass
 
 
-def _check_setup(cfg: dict) -> None:
-    t = cfg["tender247"]
-    missing = [k for k, v in t["selectors"].items() if v == "TODO" and k not in ("search_box", "search_submit", "next_page")]
-    missing += [k for k in ("login_url", "search_url") if t[k] == "TODO"]
-    if missing:
-        raise SetupError("Fill these in config/settings.yaml first: " + ", ".join(missing))
-    load_dotenv(CONFIG / ".env")
-    if not os.getenv("TENDER247_USER") or not os.getenv("TENDER247_PASSWORD"):
-        raise SetupError("Put TENDER247_USER and TENDER247_PASSWORD in config/.env (see config/.env.example)")
-    if not keywords():
-        raise SetupError("Add at least one keyword to config/keywords.txt")
-
-
-def _driver(cfg: dict):
-    from selenium import webdriver
-
-    opts = webdriver.ChromeOptions()
-    if cfg["collector"]["headless"]:
-        opts.add_argument("--headless=new")
-    opts.add_experimental_option("prefs", {
-        "download.default_directory": str(path("inbox_dir").resolve()),
-        "download.prompt_for_download": False,
-        "plugins.always_open_pdf_externally": True,
-    })
-    return webdriver.Chrome(options=opts)
-
-
-def _css(d, sel, many=False):
+# ---- small Selenium helpers ------------------------------------------------
+def _by(sel: str):
     from selenium.webdriver.common.by import By
-    return d.find_elements(By.CSS_SELECTOR, sel) if many else d.find_element(By.CSS_SELECTOR, sel)
+    return (By.XPATH, sel[6:]) if sel.startswith("xpath:") else (By.CSS_SELECTOR, sel)
+
+
+def _find(d, sel, many=False):
+    by, s = _by(sel)
+    return d.find_elements(by, s) if many else d.find_element(by, s)
 
 
 def _text(d, sel) -> str | None:
     if not sel or sel == "TODO":
         return None
-    els = _css(d, sel, many=True)
-    return " ".join(els[0].text.split()) if els else None
+    for el in _find(d, sel, many=True):
+        t = " ".join((el.get_attribute("textContent") or "").split()).lstrip(": ").strip()
+        if t:
+            return t
+    return None
+
+
+def _click(d, el) -> None:
+    """JavaScript click: the site's chat widget often covers buttons."""
+    d.execute_script("arguments[0].click()", el)
 
 
 def _pause(cfg):
@@ -69,130 +67,272 @@ def _pause(cfg):
     time.sleep(random.uniform(lo, hi))
 
 
+# ---- setup -------------------------------------------------------------------
+def _check_setup(cfg: dict) -> None:
+    t = cfg["tender247"]
+    missing = [k for k, v in t["selectors"].items() if v == "TODO"]
+    missing += [k for k in ("login_url",) if t.get(k) in (None, "TODO")]
+    if missing:
+        raise SetupError("Fill these in config/settings.yaml first: " + ", ".join(missing))
+    if not cfg.get("profiles"):
+        raise SetupError("Add at least one category under 'profiles' in config/settings.yaml")
+    load_dotenv(CONFIG / ".env")
+    if not os.getenv("TENDER247_USER") or not os.getenv("TENDER247_PASSWORD"):
+        raise SetupError("Put TENDER247_USER and TENDER247_PASSWORD in config/.env (see config/.env.example)")
+
+
+def _driver(cfg: dict):
+    from selenium import webdriver
+
+    inbox = str(path("inbox_dir").resolve())
+    opts = webdriver.ChromeOptions()
+    if cfg["collector"]["headless"]:
+        opts.add_argument("--headless=new")
+    opts.add_argument("--window-size=1400,1000")
+    opts.add_experimental_option("prefs", {
+        "download.default_directory": inbox,
+        "download.prompt_for_download": False,
+        "plugins.always_open_pdf_externally": True,
+    })
+    d = webdriver.Chrome(options=opts)
+    d.execute_cdp_cmd("Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": inbox})
+    return d
+
+
+# ---- site steps ----------------------------------------------------------------
 def login(d, cfg) -> None:
     t = cfg["tender247"]
     s = t["selectors"]
     d.get(t["login_url"])
-    time.sleep(2)
-    _css(d, s["login_user"]).send_keys(os.environ["TENDER247_USER"])
-    _css(d, s["login_password"]).send_keys(os.environ["TENDER247_PASSWORD"])
-    _css(d, s["login_submit"]).click()
-    time.sleep(5)
-
-
-def search_links(d, cfg, keyword: str) -> list[str]:
-    t = cfg["tender247"]
-    s = t["selectors"]
-    if "{keyword}" in t["search_url"]:
-        from urllib.parse import quote
-        d.get(t["search_url"].format(keyword=quote(keyword)))
-    else:
-        d.get(t["search_url"])
-        time.sleep(2)
-        box = _css(d, s["search_box"])
-        box.clear()
-        box.send_keys(keyword)
-        _css(d, s["search_submit"]).click()
-    links: list[str] = []
-    for _ in range(cfg["collector"]["max_pages_per_keyword"]):
-        time.sleep(3)
-        for a in _css(d, s["result_link"], many=True):
-            href = a.get_attribute("href")
-            if href and href not in links:
-                links.append(href)
-        nxt = _css(d, s["next_page"], many=True) if s.get("next_page") not in (None, "TODO") else []
-        if not nxt or not nxt[0].is_enabled():
-            break
-        nxt[0].click()
-    return links
-
-
-def _wait_downloads(inbox: Path, timeout: int) -> None:
-    end = time.time() + timeout
-    while time.time() < end:
-        if not any(p.suffix in (".crdownload", ".tmp", ".part") for p in inbox.iterdir()):
+    time.sleep(4)
+    if s.get("login_open"):
+        btn = [b for b in _find(d, s["login_open"], many=True) if b.size["width"]]
+        if btn:
+            _click(d, btn[0])
+            time.sleep(2)
+    _find(d, s["login_user"]).send_keys(os.environ["TENDER247_USER"].strip())
+    _find(d, s["login_password"]).send_keys(os.environ["TENDER247_PASSWORD"].strip())
+    _click(d, _find(d, s["login_submit"]))
+    for _ in range(20):
+        time.sleep(1)
+        if t.get("after_login_url_contains", "/auth/") in d.current_url:
             return
+    raise RuntimeError("Login did not finish - check the login in config/.env")
+
+
+def select_profile(d, cfg, match: str) -> None:
+    """Tick the Profile Query whose label contains `match` (Tender247 keeps one ticked at a time)."""
+    from selenium.webdriver.common.keys import Keys
+    s = cfg["tender247"]["selectors"]
+    _click(d, _find(d, s["profile_query_button"]))
+    time.sleep(3)
+    labels = _find(d, s["profile_query_label"], many=True)
+    boxes = _find(d, s["profile_query_checkbox"], many=True)
+    for box, label in zip(boxes, labels):
+        if match.lower() in (label.get_attribute("textContent") or "").lower():
+            if box.get_attribute("aria-checked") != "true":
+                _click(d, box)
+                time.sleep(6)            # list reloads and the pop-up closes
+            break
+    else:
+        d.find_element("tag name", "body").send_keys(Keys.ESCAPE)
+        raise RuntimeError(f"No Profile Query contains '{match}'")
+    if _find(d, "[role=dialog]", many=True):
+        d.find_element("tag name", "body").send_keys(Keys.ESCAPE)
         time.sleep(1)
 
 
-def _year(date_text: str | None) -> str:
-    m = re.search(r"(20\d{2})", date_text or "")
-    return m.group(1) if m else str(datetime.now().year)
+def open_list(d, cfg, stream: str, profile_match: str, keyword: str | None) -> None:
+    from selenium.webdriver.common.keys import Keys
+    sc = cfg["tender247"]["streams"][stream]
+    d.get(sc["list_url"])
+    time.sleep(7)
+    select_profile(d, cfg, profile_match)
+    if sc.get("view_tab"):
+        _click(d, _find(d, sc["view_tab"]))
+        time.sleep(6)
+    if keyword:
+        boxes = [b for b in _find(d, sc["search_box"], many=True) if b.is_displayed()]
+        if not boxes and sc.get("filters_toggle"):
+            _click(d, _find(d, sc["filters_toggle"]))
+            time.sleep(2)
+            boxes = [b for b in _find(d, sc["search_box"], many=True) if b.is_displayed()]
+        box = boxes[0]
+        box.send_keys(Keys.CONTROL, "a")
+        box.send_keys(Keys.BACKSPACE)
+        box.send_keys(keyword)
+        _click(d, _find(d, sc["search_submit"]))
+        time.sleep(7)
 
 
-def collect_tender(d, cfg, con, url: str, keyword: str) -> bool:
-    """Returns True if a new tender was saved."""
-    s = cfg["tender247"]["selectors"]
-    d.get(url)
-    time.sleep(3)
-    tid = _text(d, s["tender_id"]) or url.rstrip("/").split("/")[-1]
-    tid = safe_name(tid)
-    if con.execute("SELECT 1 FROM tenders WHERE tender_id=?", (tid,)).fetchone():
-        return False
-    title = _text(d, s["tender_title"]) or ""
-    closing = _text(d, s["tender_closing_date"])
-    category = categorise(title)
-    folder = path("tenders_dir") / category / _year(closing) / tid
-    folder.mkdir(parents=True, exist_ok=True)
+def item_id(url: str) -> str | None:
+    m = re.search(r"/auth/(?:tender|result|ask-ai)/(\d+)/", url)
+    return m.group(1) if m else None
 
-    inbox = path("inbox_dir")
-    for f in inbox.iterdir():
-        f.unlink()
-    for link in _css(d, s["download_link"], many=True):
+
+def new_links(d, cfg, con, stream: str, limit: int) -> list[str]:
+    """Links on the list that are not yet in the database, scrolling for more, up to `limit`."""
+    sc = cfg["tender247"]["streams"][stream]
+    base = cfg["tender247"]["base_url"]
+    rewrite = sc.get("link_rewrite")
+    seen: set[str] = set()
+    fresh: list[str] = []
+    for _ in range(cfg["collector"]["max_scrolls"]):
+        before = len(seen)
+        for a in _find(d, sc["result_link"], many=True):
+            href = urljoin(base, a.get_attribute("href") or "")
+            if rewrite:
+                href = href.replace(*rewrite)
+            iid = item_id(href)
+            if not iid or iid in seen:
+                continue
+            seen.add(iid)
+            if not con.execute("SELECT 1 FROM tenders WHERE tender_id=?", (sc["id_prefix"] + iid,)).fetchone():
+                fresh.append(href)
+        if len(fresh) >= limit or len(seen) == before:
+            break
+        d.execute_script("window.scrollTo(0, document.body.scrollHeight)")
+        time.sleep(4)
+    return fresh[:limit]
+
+
+def _date_iso(text: str | None, url: str) -> str | None:
+    for candidate, fmt in ((text, "%d %b %Y"), (parse_qs(urlparse(url).query).get("tesd", [""])[0], "%d-%m-%Y")):
         try:
-            link.click()
+            return datetime.strptime((candidate or "").strip().title(), fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _wait_download(inbox: Path, timeout: int) -> list[Path]:
+    end = time.time() + timeout
+    while time.time() < end:
+        files = list(inbox.iterdir())
+        if files and not any(p.suffix in (".crdownload", ".tmp", ".part") for p in files):
             time.sleep(1)
-        except Exception as e:
-            print(f"    ! download click failed: {e}")
-    _wait_downloads(inbox, cfg["collector"]["download_timeout_sec"])
+            return list(inbox.iterdir())
+        time.sleep(1)
+    print("    ! download did not finish in time")
+    return [p for p in inbox.iterdir() if p.suffix not in (".crdownload", ".tmp", ".part")]
 
-    value_text = _text(d, s["tender_value"])
-    from parser.excel import to_number
-    value = to_number(value_text)
+
+def _bid_rows(d, sel: str) -> list[list[str]]:
+    tables = _find(d, sel, many=True)
+    if not tables:
+        return []
+    rows = []
+    for tr in tables[0].find_elements("tag name", "tr"):
+        cells = [" ".join((c.get_attribute("textContent") or "").split())
+                 for c in tr.find_elements("xpath", "./th|./td")]
+        if any(cells):
+            rows.append(cells)
+    return rows
+
+
+def collect_item(d, cfg, con, stream: str, category: str, url: str, keyword: str | None) -> str:
+    """Save one tender/result. Returns a one-line summary."""
+    t = cfg["tender247"]
+    s, sc = t["selectors"], t["streams"][stream]
+    iid = item_id(url)
+    tid = sc["id_prefix"] + iid
+    d.get(url)
+    time.sleep(6)
+    f = {k: _text(d, sel) for k, sel in sc.get("fields", {}).items()}
+    site = next((a.get_attribute("href") for a in _find(d, s["website_link"], many=True)), None)
+    source = source_name(site, f.get("org_tender_id"))
+    closing = _date_iso(f.get("closing_date"), url)
+    year = (closing or now())[:4]
+    folder = path("tenders_dir") / category / STREAM_FOLDER[stream] / year / f"{source}_{tid}"
+    folder.mkdir(parents=True, exist_ok=True)
+    prefix = f"{category}_{source}_{tid}"
+
+    docs: list[dict] = []
+    if stream == "results" and sc.get("bids_table"):
+        rows = _bid_rows(d, sc["bids_table"])
+        if len(rows) > 1:
+            bfile = folder / f"{prefix}_Bidders.csv"
+            with open(bfile, "w", newline="", encoding="utf-8") as fh:
+                csv.writer(fh).writerows(rows)
+            docs.append({"path": bfile, "doc_type": "Bidders", "original_name": "page: Participants Bidders"})
+
+    if cfg["collector"].get("download_documents", True):
+        inbox = path("inbox_dir")
+        for old in inbox.iterdir():
+            old.unlink()
+        links = _find(d, s["download_all"], many=True)
+        if links:
+            _click(d, links[0])
+            got = _wait_download(inbox, cfg["collector"]["download_timeout_sec"])
+            docs += file_documents(got, folder, prefix)
+        else:
+            print("    (no Download All Documents link)")
+
+    state = f.get("state")
     con.execute(
-        "INSERT INTO tenders(tender_id,title,buyer,state,category,closing_date,value,url,folder,keyword,fetched_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (tid, title, _text(d, s["tender_buyer"]), _text(d, s["tender_state"]), category, closing,
-         value, url, str(folder.relative_to(ROOT)), keyword, now()),
+        "INSERT INTO tenders(tender_id,title,buyer,state,category,closing_date,value,url,folder,keyword,fetched_at,"
+        " stream,source,stage,org_tender_id,emd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (tid, _text(d, s["title"]) or "", _text(d, s["buyer"]),
+         state.split(",")[-1].strip() if state else None, category, closing, to_number(f.get("value")),
+         url, str(folder.relative_to(ROOT)), keyword, now(),
+         stream, source, f.get("stage"), f.get("org_tender_id"), to_number(f.get("emd"))),
     )
-    for f in inbox.iterdir():
-        dest = folder / f.name
-        shutil.move(str(f), dest)
-        con.execute("INSERT INTO documents(tender_id,path,kind) VALUES (?,?,?)",
-                    (tid, str(dest.relative_to(ROOT)), f.suffix.lower().lstrip(".")))
+    for doc in docs:
+        con.execute("INSERT INTO documents(tender_id,path,kind,doc_type,original_name) VALUES (?,?,?,?,?)",
+                    (tid, str(doc["path"].relative_to(ROOT)), doc["path"].suffix.lower().lstrip("."),
+                     doc["doc_type"], doc["original_name"]))
     con.commit()
-    return True
+    kinds = ", ".join(sorted({x["doc_type"] for x in docs})) or "no files"
+    return f"{tid} [{source}] {kinds}"
 
 
-def main(only_keyword: str | None = None) -> None:
+def main(streams: list[str], categories: list[str] | None, keyword: str | None, limit: int | None) -> None:
     cfg = settings()
     _check_setup(cfg)
+    limit = limit or cfg["collector"]["max_new_per_category"]
+    profiles = {k: v for k, v in cfg["profiles"].items() if not categories or k in categories}
+    if not profiles:
+        raise SetupError(f"No category named {categories}; choose from: {', '.join(cfg['profiles'])}")
     con = db()
     d = _driver(cfg)
     new = 0
     try:
         login(d, cfg)
-        for kw in [only_keyword] if only_keyword else keywords():
-            links = search_links(d, cfg, kw)
-            print(f"[{kw}] {len(links)} result(s)")
-            for url in links:
+        for stream in streams:
+            for category, matches in profiles.items():
+                match = (matches or {}).get(stream)
+                if not match:
+                    continue
+                label = f"[{stream} / {category}{' / ' + keyword if keyword else ''}]"
                 try:
-                    if collect_tender(d, cfg, con, url, kw):
-                        new += 1
-                        print(f"  + saved {url}")
-                        _pause(cfg)
+                    open_list(d, cfg, stream, match, keyword)
+                    links = new_links(d, cfg, con, stream, limit)
                 except Exception as e:
-                    print(f"  ! {url}: {e}")
+                    print(f"{label} ! could not read the list: {e}")
+                    continue
+                print(f"{label} {len(links)} new")
+                for url in links:
+                    try:
+                        print(f"  + {collect_item(d, cfg, con, stream, category, url, keyword)}")
+                        new += 1
+                    except Exception as e:
+                        print(f"  ! {url}: {str(e).splitlines()[0]}")
+                    _pause(cfg)
     finally:
         d.quit()
         con.close()
-    print(f"Done. {new} new tender(s).")
+    print(f"Done. {new} new item(s).")
 
 
 if __name__ == "__main__":
-    kw = sys.argv[sys.argv.index("--keyword") + 1] if "--keyword" in sys.argv else None
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--stream", choices=["tenders", "results", "both"], default="both")
+    ap.add_argument("--category", action="append", help="category name from settings.yaml profiles (repeatable)")
+    ap.add_argument("--keyword", help="also narrow each list by this word")
+    ap.add_argument("--limit", type=int, help="max new items per category per part (default: settings.yaml)")
+    a = ap.parse_args()
     try:
-        main(kw)
+        main(["tenders", "results"] if a.stream == "both" else [a.stream], a.category, a.keyword, a.limit)
     except SetupError as e:
         print(f"Setup needed: {e}")
         sys.exit(2)

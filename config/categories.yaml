@@ -1,3 +1,5 @@
+# NOT USED by the collector since 2026-12-04: categories now come from the account's Tender247
+# Profile Queries (config/settings.yaml -> profiles). Kept only for common.categorise().
 # Folder categories. A tender goes into the first category whose words appear in its title.
 # Category names below are Akademika's product domains. TODO: Dhananjay to confirm names
 # and fill the words for each. Tenders that match nothing go to "Uncategorised".

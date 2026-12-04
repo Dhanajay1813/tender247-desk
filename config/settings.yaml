@@ -1,33 +1,96 @@
-# Tender247 tool settings.
-# Anything marked TODO must be filled from the real Tender247 pages before the collector can run.
+# Tender247 tool settings. Mapped from the live site on 2026-12-04.
+# Selectors: plain text = CSS selector; "xpath:..." = XPath (used where the site has no stable CSS names).
 
 tender247:
   base_url: "https://www.tender247.com"
-  login_url: "TODO"                 # page with the login form
-  search_url: "TODO"                # page where a keyword search is run (or a URL template with {keyword})
+  login_url: "https://www.tender247.com/"      # login is a pop-up on the home page
+  after_login_url_contains: "/auth/"
 
-  # CSS selectors - TODO: fill after mapping the pages (screenshots or Chrome)
   selectors:
-    login_user: "TODO"              # username / email input
-    login_password: "TODO"          # password input
-    login_submit: "TODO"            # login button
-    search_box: "TODO"              # keyword input (leave TODO if search_url uses {keyword})
-    search_submit: "TODO"
-    result_link: "TODO"             # each tender link in the result list
-    next_page: "TODO"               # "next page" button in results (optional)
-    tender_id: "TODO"               # element holding the tender ID on a tender page
-    tender_title: "TODO"
-    tender_buyer: "TODO"
-    tender_state: "TODO"
-    tender_closing_date: "TODO"
-    tender_value: "TODO"
-    download_link: "TODO"           # every Excel / document download link on a tender page
+    login_open: "xpath://button[normalize-space()='Log in']"
+    login_user: "input[name=emailId]"
+    login_password: "input[name=password]"
+    login_submit: "form:has(input[name=emailId]) button[type=submit]"
+    profile_query_button: "xpath://button[normalize-space()='Profile Query']"
+    profile_query_checkbox: "[role=dialog] button[role=checkbox]"
+    profile_query_label: "[role=dialog] label"
+    download_all: "xpath://span[normalize-space()='Download All Documents']"
+    website_link: "xpath://*[normalize-space()='Website']/following-sibling::*[1]/descendant-or-self::a"
+    buyer: "xpath://span[contains(@class,'text-[18px]') and contains(@class,'font-semibold')]"
+    title: "xpath://*[normalize-space()='Brief :']/following-sibling::*[1]"
+
+  # Two separate parts of Tender247:
+  #   tenders = Tender > Indian  (new / live tenders)
+  #   results = Result > Indian  (what happened: bidders, rates, ranks, winner)
+  streams:
+    tenders:
+      list_url: "https://www.tender247.com/auth/tender"
+      view_tab: "xpath://*[normalize-space()='Active Tenders']"    # card to click before reading the list
+      search_box: "input[placeholder='Search By T247 ID / Relevant Word']"
+      search_submit: "xpath://button[normalize-space()='Search']"
+      filters_toggle: "xpath://button[normalize-space()='Filters']"
+      # every card has an "Ask AI" link; the tender page is the same path under /auth/tender/
+      result_link: "a[href*='/auth/ask-ai/']"
+      link_rewrite: ["/auth/ask-ai/", "/auth/tender/"]
+      id_prefix: "T"
+      fields:
+        state: "xpath://div[@id='overview']//span[contains(@class,'font-medium')]"
+        closing_date: "xpath://*[normalize-space()='Submission Date']/following-sibling::*[1]"
+        value: "xpath://*[normalize-space()='Tender Estimated Cost']/following-sibling::*[1]"
+        emd: "xpath://*[normalize-space()='EMD']/following-sibling::*[1]"
+        org_tender_id: "xpath://*[normalize-space()='GEM Bid Number' or normalize-space()='Tender Reference No' or normalize-space()='Organization Tender ID']/following-sibling::*[last()]"
+    results:
+      list_url: "https://www.tender247.com/auth/result"
+      view_tab: "xpath://*[normalize-space()='Total Results']"
+      search_box: "input[placeholder='Word Search / Result Id']"
+      search_submit: "xpath://button[normalize-space()='Search']"
+      filters_toggle: "xpath://button[normalize-space()='Filters']"
+      result_link: "a[href^='/auth/result/']"
+      id_prefix: "R"
+      bids_table: "xpath://table[.//tr[1][contains(translate(.,'RANK','rank'),'rank')]]"
+      fields:
+        state: "xpath://*[normalize-space()='Site Location']/following-sibling::*[1]"
+        closing_date: "xpath://*[normalize-space()='Submission Date']/following-sibling::*[1]"
+        value: "xpath://*[normalize-space()='Contract Value']/following-sibling::*[1]"
+        stage: "xpath://*[normalize-space()='Result Stage']/following-sibling::*[1]"
+        org_tender_id: "xpath://*[normalize-space()='Organization Tender ID']/following-sibling::*[1]"
+
+# Categories = the account's saved Profile Queries on Tender247.
+# Name (used in folders and file names): text that picks its Profile Query in each part.
+# Leave a part out if that Profile Query does not exist there.
+profiles:
+  Lab_Equipment:
+    tenders: "Lab Equipment"
+    results: "trainer"            # result side has no names; this matches the trainer/electronics query (confirm)
+  Drone_UAV:
+    tenders: "Drone & UAV"
+    results: "Drone"
+  VR_AR:
+    tenders: "Virtual Reality"
+  Skill_Training:
+    tenders: "Skill Development"
+
+# Website host -> short source name used in folders/file names. Unknown hosts use their first word.
+sources:
+  gem.gov.in: GeM
+  eprocure.gov.in: CPPP
+  ireps.gov.in: IREPS
+  wbtenders.gov.in: WB-eTender
+  mahatenders.gov.in: MahaTenders
+  nprocure.com: nProcure
+  mptenders.gov.in: MP-eTender
+  eproc.rajasthan.gov.in: Rajasthan
+  kppp.karnataka.gov.in: KPPP
+  etenders.gov.in: eTenders
+  defproc.gov.in: DefProc
 
 collector:
   wait_between_tenders_sec: [3, 5]  # random wait range, keeps the account safe
-  max_pages_per_keyword: 20
+  max_new_per_category: 10          # per category per part per run (override with --limit)
+  max_scrolls: 15                   # list pages load more on scroll
   headless: false                   # true = no browser window
-  download_timeout_sec: 60
+  download_timeout_sec: 90
+  download_documents: true          # false = save page data only, no ZIPs
 
 paths:
   data_dir: "data"
