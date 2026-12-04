@@ -1,0 +1,36 @@
+# Tender247 tool settings.
+# Anything marked TODO must be filled from the real Tender247 pages before the collector can run.
+
+tender247:
+  base_url: "https://www.tender247.com"
+  login_url: "TODO"                 # page with the login form
+  search_url: "TODO"                # page where a keyword search is run (or a URL template with {keyword})
+
+  # CSS selectors - TODO: fill after mapping the pages (screenshots or Chrome)
+  selectors:
+    login_user: "TODO"              # username / email input
+    login_password: "TODO"          # password input
+    login_submit: "TODO"            # login button
+    search_box: "TODO"              # keyword input (leave TODO if search_url uses {keyword})
+    search_submit: "TODO"
+    result_link: "TODO"             # each tender link in the result list
+    next_page: "TODO"               # "next page" button in results (optional)
+    tender_id: "TODO"               # element holding the tender ID on a tender page
+    tender_title: "TODO"
+    tender_buyer: "TODO"
+    tender_state: "TODO"
+    tender_closing_date: "TODO"
+    tender_value: "TODO"
+    download_link: "TODO"           # every Excel / document download link on a tender page
+
+collector:
+  wait_between_tenders_sec: [3, 5]  # random wait range, keeps the account safe
+  max_pages_per_keyword: 20
+  headless: false                   # true = no browser window
+  download_timeout_sec: 60
+
+paths:
+  data_dir: "data"
+  tenders_dir: "data/tenders"
+  inbox_dir: "data/_inbox"          # browser downloads land here first
+  db: "data/tenders.db"

@@ -1,0 +1,13 @@
+# How to find each field in a downloaded Excel.
+# Each field lists the header texts it may appear under (case and spacing ignored).
+# TODO: confirm against real Tender247 Excels - the headers below are common wording only.
+
+header_scan_rows: 30          # look for the header row in the first N rows of each sheet
+
+bid_fields:
+  bidder: ["bidder name", "bidder", "company name", "seller name", "firm name", "vendor name"]
+  price: ["quoted price", "bid amount", "total price", "price", "amount", "quoted value"]
+  rank: ["rank", "position", "l rank"]
+  status: ["status", "bid status", "result"]
+
+required: [bidder]            # a sheet is used only if these headers are found

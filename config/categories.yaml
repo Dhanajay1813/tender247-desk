@@ -1,0 +1,13 @@
+# Folder categories. A tender goes into the first category whose words appear in its title.
+# Category names below are Akademika's product domains. TODO: Dhananjay to confirm names
+# and fill the words for each. Tenders that match nothing go to "Uncategorised".
+
+categories:
+  VLSI_FPGA: []
+  RF_Microwave: []
+  Fiber_Optics: []
+  Communication: []
+  Drones: []
+  IoT: []
+
+default: Uncategorised

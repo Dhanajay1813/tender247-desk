@@ -1,0 +1,20 @@
+# How bidders are tagged in the dealer view.
+# TODO: Dhananjay to set the real rules. The numbers below are placeholders so the
+# dashboard can run; they are NOT agreed rules.
+
+our_company_names:          # how Akademika appears in bidder lists, so we are excluded
+  - "TODO"
+
+rules:
+  # A bidder gets the first tag whose conditions all hold.
+  - tag: "Potential dealer"
+    min_bids: 3             # placeholder
+    max_win_rate: 1.0
+    categories_any: []      # empty = any category
+    states_any: []          # empty = any state
+  - tag: "Competitor"
+    min_bids: 3             # placeholder
+    min_win_rate: 0.3       # placeholder
+  - tag: "Occasional"
+    min_bids: 1
+default_tag: "Occasional"

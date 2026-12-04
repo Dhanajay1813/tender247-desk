@@ -1,0 +1,101 @@
+"""Shared helpers: paths, config loading, SQLite database."""
+from __future__ import annotations
+
+import re
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent
+CONFIG = ROOT / "config"
+
+
+def load_yaml(name: str) -> dict:
+    with open(CONFIG / name, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def settings() -> dict:
+    return load_yaml("settings.yaml")
+
+
+def path(key: str) -> Path:
+    p = ROOT / settings()["paths"][key]
+    if key != "db":
+        p.mkdir(parents=True, exist_ok=True)
+    else:
+        p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def keywords() -> list[str]:
+    lines = (CONFIG / "keywords.txt").read_text(encoding="utf-8").splitlines()
+    return [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+
+
+def norm(text) -> str:
+    """Lower-case, collapse spaces, drop punctuation - for matching headers and names."""
+    return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+
+
+def safe_name(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", str(text)).strip("_")[:80] or "unknown"
+
+
+def categorise(title: str) -> str:
+    cfg = load_yaml("categories.yaml")
+    t = norm(title)
+    for cat, words in (cfg.get("categories") or {}).items():
+        for w in words or []:
+            if norm(w) and f" {norm(w)} " in f" {t} ":
+                return cat
+    return cfg.get("default", "Uncategorised")
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tenders (
+    tender_id     TEXT PRIMARY KEY,
+    title         TEXT,
+    buyer         TEXT,
+    state         TEXT,
+    category      TEXT,
+    closing_date  TEXT,
+    value         REAL,
+    url           TEXT,
+    folder        TEXT,
+    keyword       TEXT,
+    fetched_at    TEXT,
+    parsed_at     TEXT
+);
+CREATE TABLE IF NOT EXISTS bids (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tender_id   TEXT REFERENCES tenders(tender_id),
+    bidder      TEXT,
+    price       REAL,
+    rank        INTEGER,
+    status      TEXT,
+    is_winner   INTEGER,
+    source_file TEXT
+);
+CREATE TABLE IF NOT EXISTS documents (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    tender_id  TEXT REFERENCES tenders(tender_id),
+    path       TEXT,
+    kind       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bids_tender ON bids(tender_id);
+CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
+"""
+
+
+def db() -> sqlite3.Connection:
+    con = sqlite3.connect(path("db"))
+    con.row_factory = sqlite3.Row
+    con.executescript(SCHEMA)
+    return con
+
+
+def now() -> str:
+    return datetime.now().isoformat(timespec="seconds")

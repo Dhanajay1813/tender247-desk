@@ -1,0 +1,2 @@
+# One search keyword per line. Lines starting with # are ignored.
+# TODO: Dhananjay to fill.

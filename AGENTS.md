@@ -12,7 +12,9 @@ Read this file first, then read HANDOFF.md. Both Claude Code and Codex work on t
 
 ## Project layout
 ```
-config/        keywords.txt, categories.yaml, dealer_rules.yaml, .env (login – never commit)
+config/        settings.yaml (Tender247 URLs + page selectors), keywords.txt, categories.yaml,
+               dealer_rules.yaml, field_map.yaml (Excel header names), .env (login – never commit)
+common.py      shared paths, config loading, SQLite schema
 collector/     login + search + download (Selenium)
 parser/        reads downloaded Excels into the database
 dashboard/     Streamlit app (app.py)
