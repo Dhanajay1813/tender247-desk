@@ -89,6 +89,8 @@ def _driver(cfg: dict):
     if cfg["collector"]["headless"]:
         opts.add_argument("--headless=new")
     opts.add_argument("--window-size=1400,1000")
+    # Own Chrome profile: remembers the passed security check and the login between runs.
+    opts.add_argument(f"--user-data-dir={(path('data_dir') / 'chrome_profile').resolve()}")
     opts.add_experimental_option("prefs", {
         "download.default_directory": inbox,
         "download.prompt_for_download": False,
@@ -100,22 +102,52 @@ def _driver(cfg: dict):
 
 
 # ---- site steps ----------------------------------------------------------------
-def login(d, cfg) -> None:
+def _security_check(d) -> bool:
+    return "just a moment" in d.title.lower() or "security verification" in d.page_source.lower()
+
+
+def _logged_in(d, cfg) -> bool:
+    return cfg["tender247"].get("after_login_url_contains", "/auth/") in d.current_url
+
+
+def login(d, cfg, wait_minutes: int = 5) -> None:
+    """Open Tender247 and log in. If the Cloudflare security check appears, a person must pass it
+    in the Chrome window (the tool never tries to get round it); the tool then fills in the login."""
     t = cfg["tender247"]
     s = t["selectors"]
     d.get(t["login_url"])
     time.sleep(4)
-    if s.get("login_open"):
-        btn = [b for b in _find(d, s["login_open"], many=True) if b.size["width"]]
-        if btn:
-            _click(d, btn[0])
+    end = time.time() + wait_minutes * 60
+    if _security_check(d):
+        print(">>> Tender247 security check: please pass it in the Chrome window (tick the box if shown).")
+        print(f"    Waiting up to {wait_minutes} min ...")
+        while _security_check(d):
+            if time.time() > end:
+                raise RuntimeError("Security check was not passed in time")
             time.sleep(2)
-    _find(d, s["login_user"]).send_keys(os.environ["TENDER247_USER"].strip())
-    _find(d, s["login_password"]).send_keys(os.environ["TENDER247_PASSWORD"].strip())
-    _click(d, _find(d, s["login_submit"]))
-    for _ in range(20):
-        time.sleep(1)
-        if t.get("after_login_url_contains", "/auth/") in d.current_url:
+        time.sleep(3)
+    d.get(t["base_url"] + "/auth/tender")       # already logged in from an earlier run?
+    time.sleep(5)
+    if _logged_in(d, cfg) and not _security_check(d):
+        print("Already logged in.")
+        return
+    d.get(t["login_url"])
+    time.sleep(4)
+    try:
+        if s.get("login_open"):
+            btn = [b for b in _find(d, s["login_open"], many=True) if b.size["width"]]
+            if btn:
+                _click(d, btn[0])
+                time.sleep(2)
+        _find(d, s["login_user"]).send_keys(os.environ["TENDER247_USER"].strip())
+        _find(d, s["login_password"]).send_keys(os.environ["TENDER247_PASSWORD"].strip())
+        _click(d, _find(d, s["login_submit"]))
+    except Exception:
+        print(">>> Could not fill the login automatically: please log in in the Chrome window.")
+    while time.time() < end:
+        time.sleep(2)
+        if _logged_in(d, cfg) and not _security_check(d):
+            print("Logged in.")
             return
     raise RuntimeError("Login did not finish - check the login in config/.env")
 
