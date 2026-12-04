@@ -35,7 +35,7 @@ default: Other
 # Scanned pages (no real text) are read with Tesseract OCR (installed: sudo apt install tesseract-ocr).
 ocr:
   enabled: true
-  language: eng+hin+mar     # languages not installed are skipped. Install: sudo apt install tesseract-ocr-hin tesseract-ocr-mar
+  language: eng             # documents are mostly English (decided 2026-12-04)
   dpi: 200
   pages_for_type: 2         # scanned pages OCR'd to decide the type
   max_pages_full_text: 40   # scanned documents get a searchable <file>.ocr.txt, up to this many pages
