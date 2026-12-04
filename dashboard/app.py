@@ -117,5 +117,5 @@ with tab4:
     if types:
         dd = dd[dd["doc_type"].isin(types)]
     dd = dd.merge(t[["tender_id", "category", "source", "title"]], on="tender_id", how="left")
-    st.dataframe(dd[["tender_id", "category", "source", "doc_type", "path", "original_name", "title"]],
+    st.dataframe(dd[["tender_id", "category", "source", "doc_type", "path", "ocr_text", "original_name", "title"]],
                  width="stretch", hide_index=True)

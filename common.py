@@ -93,7 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
 # Columns added after v0.1; db() adds them to an older database.
 EXTRA_COLUMNS = {
     "tenders": {"stream": "TEXT", "source": "TEXT", "stage": "TEXT", "org_tender_id": "TEXT", "emd": "REAL"},
-    "documents": {"doc_type": "TEXT", "original_name": "TEXT"},
+    "documents": {"doc_type": "TEXT", "original_name": "TEXT", "ocr_text": "TEXT"},
 }
 
 

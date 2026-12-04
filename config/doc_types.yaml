@@ -1,17 +1,42 @@
 # How downloaded tender documents are sorted and renamed.
 # Each file gets the first type whose words appear in its file name or the start of its text
-# (first page of a PDF, top of an HTML/Excel). Case is ignored. Order matters.
+# (first pages of a PDF - OCR'd if they are scanned images -, top of an HTML/Excel). Case is ignored. ORDER MATTERS:
+# the most specific types come first. Tuned on 2026-12-04 against ~360 real Tender247 files (GeM, NIC state portals).
 # File name becomes: <Category>_<Source>_<ID>_<Type>[_2].<ext>
 
-scan_chars: 1500        # how much text from the start of each document is checked
+scan_chars: 3000        # how much text from the start of each document is checked
+
+# Text removed before matching (stamps/headers that hide the real content). Regular expressions, case ignored.
+ignore_text:
+  - 'digitall ?y signed by .{0,80}?(signature not verified|location: \S+)'
+  - '\S+/o ad\(dit\) \d+ file no\. \S+ \(computer no\. \d+\) generated from eoffice by .{0,120}? on \S+ \S+ [ap]m'
+  - 'signature not verified'
 
 types:
+  Contract: ["gemc-", "status of the contract"]
+  ResultSummary: ["tender summary report", "print organisation chain"]     # NIC state portals: tender status / bids received
+  FinancialResult: ["qualified financially", "offered prices in bid", "total price rank", "bid report bidder name",
+                    "seller name offered item total price", "l1 bidder"]
+  Participants: ["list of sellers participated", "technically qualified", "technical evaluation",
+                 "following firms are qualified", "prequalification criterion", "opening summary", "bid received",
+                 "bidders participated", "list of bidders", "evaluation of the bid"]
+  BidDetails: ["bid number: gem/", "bid status:", "tender information", "commercial bid type"]
   Corrigendum: ["corrigendum", "addendum", "amendment"]
   BOQ: ["boq", "bill of quantit", "bill of material", "price bid", "price schedule", "schedule of rates",
-        "financial bid", "commercial bid"]
+        "financial bid", "commercial bid", "schedule of work", "item number,item title", "list of schedules"]
+  Syllabus: ["competency based curriculum", "directorate general of training", "nsqf level"]
   TechSpec: ["technical specification", "technical specs", "tech spec", "specification", "scope of work",
              "technical requirement", "technical parameter", "atc", "additional terms"]
   TenderDoc: ["bid document", "bid details", "notice inviting", "nit", "tender document", "tender notice",
-              "e-tender", "request for proposal", "rfp", "invitation"]
+              "e-tender", "request for proposal", "rfp", "invitation", "file no."]
 
 default: Other
+
+# Scanned pages (no real text) are read with Tesseract OCR (installed: sudo apt install tesseract-ocr).
+ocr:
+  enabled: true
+  language: eng+hin+mar     # languages not installed are skipped. Install: sudo apt install tesseract-ocr-hin tesseract-ocr-mar
+  dpi: 200
+  pages_for_type: 2         # scanned pages OCR'd to decide the type
+  max_pages_full_text: 40   # scanned documents get a searchable <file>.ocr.txt, up to this many pages
+  min_chars_per_page: 40    # a page with less real text than this counts as scanned

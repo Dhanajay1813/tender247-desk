@@ -19,10 +19,14 @@ Newest entry on top. Every agent adds an entry before stopping.
    check bidders/buyer/state in the dashboard; fix any empty field's xpath in `config/settings.yaml`.
 3. Company data (request): see what a bidder name on a result page links to; then add a `companies` table +
    `data/companies/<Company>/`.
+4. (No Tender247 needed) Read bidders out of the result documents, not only the result page: GeM
+   `FinancialResult` PDFs ("List of Sellers Qualified Financially": seller, total price, rank), `Participants`
+   PDFs (all sellers who bid), `Contract` (winner + order value), NIC `ResultSummary` HTML. Test on
+   ~/Documents/dmm/TENDER247 (Dhananjay's reference folder of real downloads; read-only, never commit it).
 
 ## Check it works
 ```bash
-pytest -q                         # 13 tests, all must pass
+pytest -q                         # 16 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -65,6 +69,14 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-04 — Claude Code — document types + OCR
+- **Did:** Tuned `config/doc_types.yaml` on ~360 real files in ~/Documents/dmm/TENDER247: unknown "Other" 310 -> 11.
+  New types: Contract, ResultSummary, FinancialResult, Participants, BidDetails, Syllabus. `ignore_text` strips
+  signature stamps / eOffice headers. Scanned pages (no real text) are OCR'd with Tesseract (PyMuPDF), and scanned
+  PDFs get a searchable `<file>.ocr.txt` (`documents.ocr_text`). 16 tests.
+- **Open:** the 11 "Other" are scanned Marathi letters (Maharashtra DVET); English OCR can't read them. Fix:
+  `sudo apt install tesseract-ocr-hin tesseract-ocr-mar` (config already asks for eng+hin+mar; missing ones skipped).
 
 ### 2026-12-04 — Claude Code — merged v0.2
 - **Did:** Merged v0.2 (from claude.ai chat, built on v0.1) into the live-mapped code: kept Profile Query categories,

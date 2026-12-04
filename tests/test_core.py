@@ -182,3 +182,53 @@ def test_block_page_detected():
     assert is_blocked("www.tender247.com", "Performing security verification", sig)
     assert is_blocked("Tender247", "Please verify you are human", sig)
     assert not is_blocked("Tender details - Tender247", "UAV supply tender", sig)
+
+
+def _write(tmp_path, name, text):
+    f = tmp_path / name
+    f.write_text(text, encoding="utf-8")
+    return f
+
+
+def test_doc_types_from_real_wording(tmp_path):
+    """Opening words copied from real GeM / NIC documents (no names or amounts)."""
+    from collector.docs import doc_type
+    cases = {
+        "Participants": "List of Sellers Participated S.No. Seller Name Offered Item Participated On MSE/MII Status",
+        "FinancialResult": "List of Sellers Qualified Financially S.No. Seller Name Offered Item Total Price Rank",
+        "Contract": "Contract NO: GEMC-511687700000000 Status of the Contract: Order Accepted",
+        "BidDetails": "Bid Number: GEM/2025/B/1234567 Bid Status: Active Quantity: 1",
+        "ResultSummary": "Print Organisation Chain : Director Vocational Education Technical Summary : 3 bids received",
+        "Syllabus": "GOVERNMENT OF INDIA DIRECTORATE GENERAL OF TRAINING COMPETENCY BASED CURRICULUM",
+        "BOQ": "Item Number,Item Title,Item Description,Item Quantity,Unit of Measure",
+    }
+    for want, text in cases.items():
+        assert doc_type(_write(tmp_path, "12345678.txt", text)) == want, want
+
+
+def test_signature_stamp_ignored(tmp_path):
+    from collector.docs import _text_start
+    f = _write(tmp_path, "1.txt", "Digitally signed by SOME OFFICER Date: 2026.01.01 10:00:00 IST "
+                                  "Location: Assam-AS Signature Not Verified Notice Inviting Tender")
+    assert _text_start(f, 500) == "notice inviting tender"
+
+
+def test_scanned_pdf_is_ocr_read(tmp_path):
+    """A PDF whose page is only a picture of text gets OCR'd: typed correctly and a .ocr.txt is saved."""
+    import shutil
+    import fitz
+    from collector.docs import file_documents, _tessdata
+    if not shutil.which("tesseract") or not _tessdata():
+        pytest.skip("tesseract not installed")
+    src = fitz.open()
+    page = src.new_page(width=600, height=300)
+    page.insert_text((40, 120), "LIST OF SELLERS PARTICIPATED", fontsize=26)
+    pix = page.get_pixmap(dpi=150)                     # picture of the page = a scan
+    scan = fitz.open()
+    scan.new_page(width=600, height=300).insert_image(fitz.Rect(0, 0, 600, 300), pixmap=pix)
+    f = tmp_path / "99887766.pdf"
+    scan.save(f)
+    out = tmp_path / "out"
+    saved = file_documents([f], out, "Drone_UAV_GeM_R1")
+    assert saved[0]["doc_type"] == "Participants"
+    assert saved[0]["ocr_text"] and "PARTICIPATED" in saved[0]["ocr_text"].read_text().upper()

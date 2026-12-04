@@ -292,9 +292,9 @@ def store_item(con, cfg, stream: str, category: str, iid: str, url: str, fields:
          stream, source, f.get("stage"), f.get("org_tender_id"), to_number(f.get("emd"))),
     )
     for doc in docs:
-        con.execute("INSERT INTO documents(tender_id,path,kind,doc_type,original_name) VALUES (?,?,?,?,?)",
+        con.execute("INSERT INTO documents(tender_id,path,kind,doc_type,original_name,ocr_text) VALUES (?,?,?,?,?,?)",
                     (tid, _rel(doc["path"]), doc["path"].suffix.lower().lstrip("."),
-                     doc["doc_type"], doc["original_name"]))
+                     doc["doc_type"], doc["original_name"], _rel(doc["ocr_text"]) if doc.get("ocr_text") else None))
     con.commit()
     kinds = ", ".join(sorted({x["doc_type"] for x in docs})) or "no files"
     return f"{tid} [{source}] {kinds}"
