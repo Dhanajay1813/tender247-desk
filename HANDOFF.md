@@ -29,7 +29,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 
 ## Check it works
 ```bash
-pytest -q                         # 17 tests, all must pass
+pytest -q                         # 18 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -82,7 +82,8 @@ streamlit run dashboard/app.py    # opens the dashboard
   into `data/import/<Category>/<id>/` with a `_keyword.txt`, then runs importer + parser and shows what was filed.
   The tool itself never opens or downloads from Tender247. Dashboard: `width="stretch"` -> `use_container_width=True`
   (installed Streamlit is 1.45, which crashed on it). 17 tests.
-- **Next:** Dhananjay saves 2 real result pages + ZIPs; check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
+- Documents ZIP is optional (Dhananjay does not want all docs): Ctrl+S page alone is filed with bidders.
+- **Next:** Dhananjay saves 2 real result pages (Ctrl+S); check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
 
 ### 2026-12-05 — Claude Code — live retry blocked again
 - **Did:** Saved buyer-focus keywords in `config/keywords.txt` (University, Skill Development, ITI, Industrial Training

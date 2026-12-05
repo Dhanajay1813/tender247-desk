@@ -1,8 +1,8 @@
 """Pick up Tender247 pages and ZIPs that YOU saved in your own Chrome, and file them.
 
 You browse Tender247 yourself (normal Chrome, your login). On a tender/result page you:
-  1. click "Download All Documents"   -> Tender_<id>.zip lands in ~/Downloads
-  2. press Ctrl+S, "Webpage, Complete" -> <title>.html (+ <title>_files/) lands in ~/Downloads
+  1. press Ctrl+S, "Webpage, Complete" -> <title>.html (+ <title>_files/) lands in ~/Downloads  (enough)
+  2. optional: click "Download All Documents" -> Tender_<id>.zip lands in ~/Downloads
 Then the app (or `python -m collector.pickup <Category> [keyword]`) moves those files into
 data/import/<Category>/<id>/ and runs the importer + parser. The tool never opens Tender247 itself.
 """
@@ -76,7 +76,7 @@ def pickup(category: str, keyword: str | None = None) -> list[str]:
             shutil.move(str(f), dest / f.name)
         if keyword:
             (dest / KEYWORD_FILE).write_text(keyword, encoding="utf-8")
-        log.append(f"+ {iid}: page{' + ' + ', '.join(z.name for z in mine) if mine else ' (no ZIP yet)'}")
+        log.append(f"+ {iid}: page{' + ' + ', '.join(z.name for z in mine) if mine else ' (page only)'}")
     for z in left:
         log.append(f"? {z.name}: no saved page for it yet - press Ctrl+S on its Tender247 page, then pick up again")
     if not plan and not left:

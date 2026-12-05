@@ -271,3 +271,32 @@ def test_pickup_from_downloads(tmp_root, monkeypatch):
     assert tuple(t) == ("R555123", "University")
     kinds = {r[0] for r in con.execute("SELECT doc_type FROM documents")}
     assert kinds == {"Bidders", "Page", "BOQ"}
+
+
+def test_pickup_page_only(tmp_root, monkeypatch):
+    """Only Ctrl+S, no documents ZIP: page data and bidders are still filed."""
+    from collector import importer, pickup
+    from parser.run import main as parse_all
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), tenders_dir=str(tmp_root / "tenders"),
+                          import_dir=str(tmp_root / "import"))
+        s["pickup"] = {"downloads_dir": str(dl), "max_age_hours": 12}
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "path", common.path)
+    (dl / "Supply of survey drone kit.html").write_text(SAVED_RESULT_PAGE, encoding="utf-8")
+    assert pickup.pickup("Drone_UAV") == ["+ 555123: page (page only)"]
+    importer.main()
+    parse_all()
+    con = common.db()
+    t = con.execute("SELECT buyer, state, value FROM tenders").fetchone()
+    assert tuple(t) == ("Pune Municipal Corporation", "Maharashtra", 450000)
+    bids = con.execute("SELECT bidder, is_winner FROM bids ORDER BY rank").fetchall()
+    assert [tuple(b) for b in bids] == [("Alpha Drones Pvt Ltd", 1), ("Beta Aero", 0)]

@@ -54,9 +54,9 @@ def show() -> None:
     if link.strip().startswith("https://www.tender247.com/"):
         st.link_button("Open in Chrome", link.strip(), type="primary")
     st.markdown(
-        "On that page, in Chrome:\n"
-        "1. Click **Download All Documents**. The ZIP goes to your Downloads folder.\n"
-        "2. Press **Ctrl+S**, choose **Webpage, Complete**, and save to Downloads."
+        "On that page, in Chrome, press **Ctrl+S**, choose **Webpage, Complete**, and save to Downloads. "
+        "That is enough: the page has buyer, state, value and the bidder table.\n\n"
+        "*Optional:* also click **Download All Documents** if you want the tender's PDFs/BOQ for that tender."
     )
 
     # ---- 4. Pick up and file ----------------------------------------------------
