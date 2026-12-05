@@ -13,6 +13,12 @@ Newest entry on top. Every agent adds an entry before stopping.
 - **Last worked by:** Claude Code
 - **Last updated:** 2026-12-05
 
+## Online dashboard (2026-12-05)
+- `dashboard/online.py` = read-only Dashboard for Streamlit Community Cloud (main file path `dashboard/online.py`).
+  User uploads tenders.db (+ optional filters.yaml) per visit; nothing stored. Shared screen: `dashboard/view.py`
+  (also used by the PC app). Code is in a PRIVATE GitHub repo (Dhanajay1813/tender247-desk); `data/`,
+  `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
+
 ## Next step (do this first)
 1. With Dhananjay: open the app (Desktop icon "Tender247 Desk"), fill the Filter board, turn on Watch, save ONE
    real Profile Query list page (Ctrl+S). Check `collector/listpage.read_list()` finds every card and that the card

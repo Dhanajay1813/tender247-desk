@@ -79,11 +79,11 @@ def categorise(title: str) -> str:
     return cfg.get("default", "Uncategorised")
 
 
-def buyer_type(buyer: str | None, title: str | None = None) -> str:
+def buyer_type(buyer: str | None, title: str | None = None, groups: dict | None = None) -> str:
     """Your buyer group (Filter board -> Buyer groups) from the buyer name, or the title if the buyer is empty.
     "Other" = matches none of your groups."""
     text = buyer or title or ""
-    for group, words in (filters()["buyer_groups"] or {}).items():
+    for group, words in ((filters()["buyer_groups"] if groups is None else groups) or {}).items():
         if has_word(text, words):
             return group
     return "Other"
