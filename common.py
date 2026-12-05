@@ -30,9 +30,34 @@ def path(key: str) -> Path:
     return p
 
 
+FILTERS_FILE = CONFIG / "filters.yaml"
+EMPTY_FILTERS = {"keywords": [], "exclude": [], "buyer_groups": {}, "only_buyer_groups": False, "states": [],
+                 "portals": [], "parts": [], "value_min": 0, "value_max": 0, "closing_from": None, "closing_to": None}
+
+
+def filters() -> dict:
+    """The filter board (written by the app's Filter board page). Empty = no limits."""
+    d = {}
+    if FILTERS_FILE.exists():
+        with open(FILTERS_FILE, encoding="utf-8") as fh:
+            d = yaml.safe_load(fh) or {}
+    return {**EMPTY_FILTERS, **{k: v for k, v in d.items() if v is not None or k.startswith("closing")}}
+
+
+def save_filters(d: dict) -> None:
+    with open(FILTERS_FILE, "w", encoding="utf-8") as f:
+        f.write("# Filter board - edited in the Tender247 Desk app (Filter board page).\n")
+        yaml.safe_dump({**EMPTY_FILTERS, **d}, f, allow_unicode=True, sort_keys=False)
+
+
 def keywords() -> list[str]:
-    lines = (CONFIG / "keywords.txt").read_text(encoding="utf-8").splitlines()
-    return [l.strip() for l in lines if l.strip() and not l.strip().startswith("#")]
+    return [w for w in filters()["keywords"] if str(w).strip()]
+
+
+def has_word(text, words) -> bool:
+    """True if any of `words` appears in `text` as whole words (case and punctuation ignored)."""
+    t = f" {norm(text or '')} "
+    return any(norm(w) and f" {norm(w)} " in t for w in words or [])
 
 
 def norm(text) -> str:
@@ -55,13 +80,13 @@ def categorise(title: str) -> str:
 
 
 def buyer_type(buyer: str | None, title: str | None = None) -> str:
-    """Target-buyer type (config/buyer_types.yaml) from the buyer name, or the title if the buyer is empty."""
-    cfg = load_yaml("buyer_types.yaml")
-    t = f" {norm(buyer or title or '')} "
-    for kind, words in (cfg.get("types") or {}).items():
-        if any(norm(w) and f" {norm(w)} " in t for w in words or []):
-            return kind
-    return cfg.get("default", "Other")
+    """Your buyer group (Filter board -> Buyer groups) from the buyer name, or the title if the buyer is empty.
+    "Other" = matches none of your groups."""
+    text = buyer or title or ""
+    for group, words in (filters()["buyer_groups"] or {}).items():
+        if has_word(text, words):
+            return group
+    return "Other"
 
 
 SCHEMA = """

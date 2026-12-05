@@ -1,4 +1,4 @@
-"""Tender247 dealer dashboard.   Run:  streamlit run dashboard/app.py"""
+"""Tender247 Desk (desktop app).   Run:  app/tender247-desk.sh   or   streamlit run dashboard/app.py"""
 from __future__ import annotations
 
 import subprocess
@@ -15,12 +15,25 @@ from common import buyer_type, db  # noqa: E402
 from dashboard.dealers import dealer_table  # noqa: E402
 
 st.set_page_config(page_title="Tender247 Desk", layout="wide")
-page = st.sidebar.radio("Page", ["Collect", "Dashboard"], horizontal=True)
+PAGES = ["Start here", "Filter board", "Collect", "Dashboard"]
+page = st.sidebar.radio("Tender247 Desk", PAGES, key="page")
+if page == "Start here":
+    from dashboard.guide import show as guide
+    guide()
+    st.stop()
+if page == "Filter board":
+    from dashboard.filters import board
+    board()
+    st.stop()
 if page == "Collect":
     from dashboard.collect import show
     show()
     st.stop()
-st.title("Tender247 dealer dashboard")
+
+from dashboard.filters import apply_tenders, summary  # noqa: E402
+from collector.importer import NOT_MATCHING  # noqa: E402
+
+st.title("Dashboard")
 
 
 def load():
@@ -32,20 +45,9 @@ def load():
     return t, b, docs
 
 
-# ---- Refresh -------------------------------------------------------------
 with st.sidebar:
-    st.header("Update data")
-    st.caption("Downloading runs from the terminal (slow on purpose): `python -m collector.run`.  \n"
-               "Or save pages + ZIPs into data/import/<Category>/. Refresh files and reads them.")
-    if st.button("Refresh (file saved tenders)", type="primary", use_container_width=True):
-        for step in (["-m", "collector.importer"], ["-m", "parser.run"]):
-            with st.status(f"Running {step[1]}…", expanded=True) as s:
-                r = subprocess.run([sys.executable, *step], cwd=ROOT, capture_output=True, text=True)
-                st.code((r.stdout + r.stderr)[-4000:] or "(no output)")
-                s.update(state="complete" if r.returncode == 0 else "error")
-                if r.returncode != 0:
-                    break
-    if st.button("Re-read all Excels", use_container_width=True):
+    if st.button("Re-read all Excels", use_container_width=True,
+                 help="Only needed after the Excel reading rules change"):
         r = subprocess.run([sys.executable, "-m", "parser.run", "--all"], cwd=ROOT, capture_output=True, text=True)
         st.code((r.stdout + r.stderr)[-4000:])
 
@@ -53,44 +55,34 @@ tenders, bids, documents = load()
 tenders["buyer_type"] = [buyer_type(b, t) for b, t in zip(tenders["buyer"], tenders["title"])]
 
 if tenders.empty:
-    st.info("No tenders yet. Save Tender247 pages and ZIPs into data/import/<Category>/, then press Refresh.")
+    st.info("No tenders yet. Go to **Collect** and follow the steps (or read **Start here** first).")
     st.stop()
 
-# ---- Filters -------------------------------------------------------------
+# ---- Filters: the Filter board, plus quick searches -------------------------------
 with st.sidebar:
     st.header("Filters")
-    targets_only = st.toggle("Target buyers only", value=True,
-                             help="Universities, skill development, ITIs, army colleges (config/buyer_types.yaml)")
-    btypes = st.multiselect("Buyer type", sorted(tenders["buyer_type"].unique()))
-    parts = st.multiselect("Part", sorted(tenders["stream"].dropna().unique()),
-                           help="tenders = new tenders, results = finished tenders with bidders")
-    cats = st.multiselect("Category", sorted(tenders["category"].dropna().unique()))
-    sources = st.multiselect("Source portal", sorted(tenders["source"].dropna().unique()))
-    states = st.multiselect("State", sorted(tenders["state"].dropna().unique()))
-    kws = st.multiselect("Keyword", sorted(tenders["keyword"].dropna().unique()))
+    use_board = st.toggle("Use my Filter board", value=True, help=summary())
+    show_nm = st.toggle(f"Include '{NOT_MATCHING}' tenders", value=False)
+    btypes = st.multiselect("Buyer group", sorted(tenders["buyer_type"].unique()))
+    cats = st.multiselect("Sorted into (folder)", sorted(tenders["category"].dropna().unique()))
     buyer_q = st.text_input("Buyer contains")
     bidder_q = st.text_input("Bidder contains")
 
+st.caption(summary() if use_board else "Filter board is off: showing everything.")
 t = tenders.copy()
-if targets_only:
-    t = t[t["buyer_type"] != "Other"]
+if use_board:
+    t = apply_tenders(t)
+if not show_nm:
+    t = t[t["category"] != NOT_MATCHING]
 if btypes:
     t = t[t["buyer_type"].isin(btypes)]
-if parts:
-    t = t[t["stream"].isin(parts)]
-if sources:
-    t = t[t["source"].isin(sources)]
 if cats:
     t = t[t["category"].isin(cats)]
-if states:
-    t = t[t["state"].isin(states)]
-if kws:
-    t = t[t["keyword"].isin(kws)]
 if buyer_q:
-    t = t[t["buyer"].fillna("").str.contains(buyer_q, case=False)]
+    t = t[t["buyer"].fillna("").str.contains(buyer_q, case=False, regex=False)]
 b = bids[bids["tender_id"].isin(t["tender_id"])]
 if bidder_q:
-    b = b[b["bidder"].str.contains(bidder_q, case=False)]
+    b = b[b["bidder"].str.contains(bidder_q, case=False, regex=False)]
     t = t[t["tender_id"].isin(b["tender_id"])]
 
 # ---- Headline numbers ----------------------------------------------------

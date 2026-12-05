@@ -258,7 +258,7 @@ def _rel(p: Path) -> str:
 
 def store_item(con, cfg, stream: str, category: str, iid: str, url: str, fields: dict, title: str | None,
                buyer: str | None, site: str | None, bid_rows: list[list[str]], downloads: list[Path],
-               keyword: str | None = None, extra_docs: list[dict] | None = None) -> str:
+               keyword: str | None = None, extra_docs: list[dict] | None = None, by_state: bool = False) -> str:
     """File one tender/result (from the live site or from a saved page) and add it to the database."""
     sc = cfg["tender247"]["streams"][stream]
     tid = sc["id_prefix"] + iid
@@ -266,7 +266,8 @@ def store_item(con, cfg, stream: str, category: str, iid: str, url: str, fields:
     source = source_name(site, f.get("org_tender_id"))
     closing = _date_iso(f.get("closing_date"), url)
     year = (closing or now())[:4]
-    folder = path("tenders_dir") / category / STREAM_FOLDER[stream] / year / f"{source}_{tid}"
+    state_dir = [safe_name(f["state"].split(",")[-1].strip()) if f.get("state") else "Unknown_State"] if by_state else []
+    folder = path("tenders_dir").joinpath(category, *state_dir, STREAM_FOLDER[stream], year, f"{source}_{tid}")
     folder.mkdir(parents=True, exist_ok=True)
     prefix = f"{category}_{source}_{tid}"
 

@@ -29,7 +29,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 
 ## Check it works
 ```bash
-pytest -q                         # 20 tests, all must pass
+pytest -q                         # 21 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -72,6 +72,16 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-05 — Claude Code — Desk: Filter board, auto-sort, first-time guide
+- **Did:** App pages: Start here (`dashboard/guide.py`), Filter board (`dashboard/filters.py`), Collect, Dashboard.
+  Dhananjay asked that the tool add NO keywords itself: removed `config/keywords.txt` and `config/buyer_types.yaml`.
+  Everything (keywords, leave-out words, buyer groups + their words, states, portals, part, value, closing dates) is
+  his, saved by the app in `config/filters.yaml` (`common.filters()`; empty = no limit). Buyer group =
+  `common.buyer_type()` from his groups. Shortlist now keeps every card read; the board decides what shows.
+  "Pick up, filter and sort" (no category to choose): import folder `_auto` -> `importer.auto_category()` sorts into
+  `data/tenders/<Buyer group>/<State>/<Results|Tenders>/<Year>/<Source>_<ID>` ("Unsorted" if no group fits;
+  `Not_matching` if it fails the board: kept, hidden on the Dashboard). 21 tests.
 
 ### 2026-12-05 — Claude Code — Tender247 Desk (desktop app)
 - **Did:** Built the desktop app Dhananjay asked for. Desktop icon "Tender247 Desk" (`app/tender247-desk.sh`,

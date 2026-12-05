@@ -20,7 +20,12 @@ def tmp_root(tmp_path, monkeypatch):
         return s
 
     monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(common, "FILTERS_FILE", tmp_path / "filters.yaml")   # never the real Filter board
     return tmp_path
+
+
+def _board(**kw):
+    common.save_filters(kw)
 
 
 def _xlsx(tmp_path, rows, name="bids.xlsx"):
@@ -304,10 +309,10 @@ def test_pickup_page_only(tmp_root, monkeypatch):
 
 def test_buyer_type():
     from common import buyer_type
+    assert buyer_type("Government ITI, Nagpur") == "Other"          # no groups yet: nothing preset
+    _board(buyer_groups={"ITI": ["ITI", "Industrial Training Institute"], "Colleges": ["college", "university"]})
     assert buyer_type("Government ITI, Nagpur") == "ITI"
-    assert buyer_type("Directorate of Training, Maharashtra") == "Skill_Development"
-    assert buyer_type("Military College of Telecommunication Engineering") == "Army_College"
-    assert buyer_type("Savitribai Phule Pune University") == "University"
+    assert buyer_type("Savitribai Phule Pune University") == "Colleges"
     assert buyer_type("Pune Municipal Corporation") == "Other"
     assert buyer_type(None, "Supply of kits to Govt ITI Aundh") == "ITI"
 
@@ -340,13 +345,45 @@ def test_saved_list_page_shortlists_target_buyers(tmp_root, monkeypatch):
     monkeypatch.setattr(listpage, "settings", fake_settings)
     monkeypatch.setattr(listpage, "path", common.path)
     monkeypatch.setattr(pickup, "settings", fake_settings)
+    _board(buyer_groups={"ITI": ["ITI"], "Colleges": ["university"]}, only_buyer_groups=True)
     (dl / "Tender247.html").write_text(SAVED_LIST_PAGE, encoding="utf-8")
     assert pickup.find_new(dl, 12) == ([], [])          # a list page is not picked up as a tender
     [r] = listpage.process_new()
-    assert (r["cards"], r["targets"], r["new"]) == (3, 2, 2)
+    assert (r["cards"], r["targets"], r["new"]) == (3, 2, 3)   # all kept, 2 match the board
     con = common.db()
     rows = con.execute("SELECT tender_id, buyer_type, url FROM shortlist ORDER BY tender_id").fetchall()
-    assert [tuple(x)[:2] for x in rows] == [("R700001", "ITI"), ("R700003", "University")]
+    assert [tuple(x)[:2] for x in rows] == [("R700001", "ITI"), ("R700002", "Other"), ("R700003", "Colleges")]
     assert rows[0]["url"] == "https://www.tender247.com/auth/result/700001/"
     assert list(dl.iterdir()) == []                     # page moved away, so it is read only once
     assert listpage.process_new() == []
+
+
+def test_auto_sort_by_filter_board(tmp_root, monkeypatch):
+    """Pick up with no category: sorted into <Buyer group>/<State>/Results/..., or Not_matching."""
+    from collector import importer, pickup
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), tenders_dir=str(tmp_root / "tenders"),
+                          import_dir=str(tmp_root / "import"))
+        s["pickup"] = {"downloads_dir": str(dl), "max_age_hours": 12}
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "path", common.path)
+    _board(buyer_groups={"Municipal": ["municipal"]}, states=["Maharashtra"])
+    (dl / "a.html").write_text(SAVED_RESULT_PAGE, encoding="utf-8")
+    (dl / "b.html").write_text(SAVED_RESULT_PAGE.replace("555123", "555124")
+                               .replace("Pune, Maharashtra", "Bhopal, Madhya Pradesh"), encoding="utf-8")
+    pickup.pickup(importer.AUTO)
+    importer.main()
+    con = common.db()
+    rows = {r["tender_id"]: (r["category"], r["folder"]) for r in con.execute("SELECT * FROM tenders")}
+    assert rows["R555123"][0] == "Municipal"
+    assert rows["R555123"][1].endswith("Municipal/Maharashtra/Results/" + rows["R555123"][1].split("/")[-2]
+                                       + "/GeM_R555123")
+    assert rows["R555124"][0] == importer.NOT_MATCHING        # wrong state: kept, set aside

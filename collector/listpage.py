@@ -1,9 +1,9 @@
 """Read Tender247 search-result LIST pages that you saved with Ctrl+S, one page at a time.
 
 You page through Tender247 yourself in your own Chrome; on each list page press Ctrl+S.
-The app picks the saved page up from Downloads, reads every tender/result card on it, keeps the ones
-from target buyers (config/buyer_types.yaml) in the `shortlist` table, and notifies you to go to the
-next page. The tool never opens Tender247 itself.
+The app picks the saved page up from Downloads, reads every tender/result card on it into the
+`shortlist` table, counts how many match your Filter board, and notifies you to go to the next page.
+The tool never opens Tender247 itself.
 """
 from __future__ import annotations
 
@@ -79,10 +79,12 @@ def process_new(downloads: Path | None = None) -> list[dict]:
     con = db()
     for f in pages:
         cards = read_list(f)
-        targets = [c for c in cards if c["buyer_type"] != "Other"]
+        import pandas as pd
+        from dashboard.filters import apply_cards
+        targets = apply_cards(pd.DataFrame(cards)) if cards else []
         added = 0
         stamp = now()
-        for c in targets:
+        for c in cards:
             if con.execute("SELECT 1 FROM shortlist WHERE tender_id=?", (c["tender_id"],)).fetchone():
                 continue
             con.execute("INSERT INTO shortlist(tender_id,stream,url,card_text,buyer_type,list_file,seen_at) "
@@ -103,4 +105,4 @@ def process_new(downloads: Path | None = None) -> list[dict]:
 def summary_line(r: dict) -> str:
     if r["cards"] == 0:
         return f"{r['file']}: no tenders found on this page - was it a Tender247 results/tenders list?"
-    return f"{r['cards']} tenders on the page, {r['targets']} from target buyers ({r['new']} new)."
+    return f"{r['cards']} tenders on the page, {r['targets']} match your filters ({r['new']} new to the list)."

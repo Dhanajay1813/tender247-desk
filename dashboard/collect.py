@@ -1,4 +1,4 @@
-"""Collect page: you browse Tender247 in your own Chrome; this page files what you saved.
+"""Collect page: you browse Tender247 in your own Chrome; this page reads, filters and sorts what you saved.
 
 The tool never opens or downloads from Tender247 itself (Tender247's security check blocks robots and
 automated access is a paid service). Links here open in your normal Chrome, with your own login.
@@ -12,12 +12,11 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from collector.importer import AUTO, NOT_MATCHING
 from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
-from common import CONFIG, ROOT, buyer_type, db, keywords, settings
-
-KW_FILE = CONFIG / "keywords.txt"
-KW_HEADER = "# One search keyword per line. Lines starting with # are ignored. (Edited in the app.)\n"
+from common import ROOT, buyer_type, db, keywords, settings
+from dashboard.filters import apply_cards, summary
 
 
 def _run(step: list[str]) -> tuple[bool, str]:
@@ -27,65 +26,66 @@ def _run(step: list[str]) -> tuple[bool, str]:
 
 def show() -> None:
     cfg = settings()
-    st.title("Tender247 Desk")
-    st.caption("You browse Tender247 in your own Chrome. This app files, sorts and reads what you save.")
+    st.title("Collect")
+    st.caption("You browse Tender247 in your own Chrome. This page reads, filters and sorts what you save. "
+               "New here? Open **Start here** in the sidebar first.")
+    st.info(summary() + "  ·  change them on the **Filter board** page.")
 
-    # ---- 1. Keywords ---------------------------------------------------------
-    with st.expander("1 · Keywords", expanded=False):
-        text = st.text_area("One per line", "\n".join(keywords()), height=180, label_visibility="collapsed")
-        if st.button("Save keywords"):
-            words = [w.strip() for w in text.splitlines() if w.strip()]
-            KW_FILE.write_text(KW_HEADER + "\n".join(words) + "\n", encoding="utf-8")
-            st.success(f"Saved {len(words)} keywords.")
-
-    # ---- 2. Search on Tender247 -----------------------------------------------
-    st.subheader("2 · Search on Tender247 (opens in your Chrome)")
+    # ---- Step 1: search ---------------------------------------------------------
+    st.subheader("Step 1 · Search on Tender247")
     streams = cfg["tender247"]["streams"]
     c1, c2 = st.columns(2)
-    c1.link_button("Open Results (bidders, winners)", streams["results"]["list_url"], use_container_width=True)
-    c2.link_button("Open Tenders (new / live)", streams["tenders"]["list_url"], use_container_width=True)
-    st.caption("Type a keyword into Tender247's search box. Copy one from here:")
-    cols = st.columns(4)
-    for i, w in enumerate(keywords()):
-        cols[i % 4].code(w, language=None)
+    c1.link_button("Open Results in Chrome (bidders, winners)", streams["results"]["list_url"],
+                   use_container_width=True)
+    c2.link_button("Open Tenders in Chrome (new / live)", streams["tenders"]["list_url"], use_container_width=True)
+    kws = keywords()
+    if kws:
+        st.caption("Your keywords from the Filter board. Click the copy icon, then paste into Tender247's search box:")
+        cols = st.columns(4)
+        for i, w in enumerate(kws):
+            cols[i % 4].code(w, language=None)
+    else:
+        st.caption("Tip: write your keywords on the **Filter board** and they appear here, ready to copy.")
 
-    # ---- 2b. Go through the result pages -----------------------------------------
-    st.subheader("Go through the search pages")
-    st.markdown("Search on Tender247, then on **each page** of the list press **Ctrl+S** (Webpage, Complete). "
-                "The app reads it, keeps tenders from target buyers, and **notifies you to go to the next page**.")
-    c1, c2 = st.columns([1, 1])
+    # ---- Step 2: go through the search pages --------------------------------------
+    st.subheader("Step 2 · Go through the search pages")
+    st.markdown("Turn on **Watch**. Then on **each page** of Tender247's list press **Ctrl+S** "
+                "→ *Webpage, Complete* → Save (to Downloads). A pop-up tells you when to go to the next page.")
+    c1, c2 = st.columns(2)
     watching = c1.toggle("Watch for saved pages", key="watching")
-    if c2.button("Start a new search (page count back to 1)"):
+    if c2.button("New search (page count back to 1)"):
         st.session_state["pages_done"] = 0
+        st.session_state.pop("last_page", None)
     if watching:
         _watch()
+
+    # ---- Step 3: shortlist ------------------------------------------------------
+    st.subheader("Step 3 · Your shortlist")
     _shortlist()
 
-    # ---- 3. Paste a link ------------------------------------------------------
-    st.subheader("3 · Open a tender or result")
-    link = st.text_input("Paste a Tender247 link", placeholder="https://www.tender247.com/auth/result/...")
+    # ---- Step 4: open and save one tender --------------------------------------------
+    st.subheader("Step 4 · Open a tender and save it")
+    link = st.text_input("Or paste any Tender247 link", placeholder="https://www.tender247.com/auth/result/...")
     if link.strip().startswith("https://www.tender247.com/"):
         st.link_button("Open in Chrome", link.strip(), type="primary")
-    st.markdown(
-        "On that page, in Chrome, press **Ctrl+S**, choose **Webpage, Complete**, and save to Downloads. "
-        "That is enough: the page has buyer, state, value and the bidder table.\n\n"
-        "*Optional:* also click **Download All Documents** if you want the tender's PDFs/BOQ for that tender."
-    )
+    st.markdown("On the tender's page in Chrome press **Ctrl+S** → *Webpage, Complete* → Save (to Downloads). "
+                "That is enough. *Optional:* **Download All Documents** if you also want its PDFs/BOQ.")
 
-    # ---- 4. Pick up and file ----------------------------------------------------
-    st.subheader("4 · Pick up and file")
+    # ---- Step 5: pick up, filter and sort ------------------------------------------------
+    st.subheader("Step 5 · Pick up, filter and sort")
     p = _cfg()
     pages, zips = find_new(p["downloads_dir"], p["max_age_hours"])
-    st.write(f"Waiting in **{p['downloads_dir']}**: {len(pages)} saved page(s), {len(zips)} ZIP(s) "
+    st.write(f"Waiting in **{p['downloads_dir']}**: {len(pages)} saved tender page(s), {len(zips)} ZIP(s) "
              f"(last {p['max_age_hours']:g} h)")
-    c1, c2 = st.columns(2)
-    category = c1.selectbox("Category", list(cfg["profiles"]))
-    keyword = c2.selectbox("Found with keyword", ["(none)", *keywords()])
-    if st.button("Pick up, file and read", type="primary", disabled=not (pages or zips)):
+    st.caption("Each tender is sorted by itself into **data/tenders/<Buyer group>/<State>/<Results or Tenders>/"
+               f"<Year>/**, by your Filter board. Tenders that don't match your filters go to **{NOT_MATCHING}** "
+               "(kept, never deleted, and hidden on the Dashboard).")
+    keyword = st.selectbox("Found with keyword (optional)", ["(none)", *kws])
+    if st.button("Pick up, filter and sort", type="primary", disabled=not (pages or zips)):
         started = datetime.now().isoformat(timespec="seconds")
         with st.status("Working…", expanded=True) as s:
             try:
-                log = pickup(category, None if keyword == "(none)" else keyword)
+                log = pickup(AUTO, None if keyword == "(none)" else keyword)
             except Exception as e:  # noqa: BLE001
                 s.update(state="error")
                 st.error(str(e))
@@ -103,31 +103,6 @@ def show() -> None:
         _just_filed(None)
 
 
-def _just_filed(since: str | None) -> None:
-    """Show the last few filed items, so you can check buyer/state/bidders came through."""
-    con = db()
-    q = ("SELECT tender_id, stream, category, keyword, buyer, state, value, title, "
-         "(SELECT COUNT(*) FROM bids b WHERE b.tender_id=t.tender_id) AS bidders, "
-         "(SELECT bidder FROM bids b WHERE b.tender_id=t.tender_id AND is_winner=1 LIMIT 1) AS winner "
-         "FROM tenders t ")
-    df = pd.read_sql(q + ("WHERE fetched_at >= ? " if since else "") + "ORDER BY fetched_at DESC LIMIT 10",
-                     con, params=(since,) if since else None)
-    con.close()
-    st.subheader("Just filed" if since else "Last filed")
-    if df.empty:
-        st.info("Nothing filed yet.")
-        return
-    df.insert(4, "buyer_type", [buyer_type(b, t) for b, t in zip(df["buyer"], df["title"])])
-    off = df[df["buyer_type"] == "Other"]
-    if not off.empty:
-        st.warning(f"{len(off)} not from a target buyer (university / skill development / ITI / army college): "
-                   + ", ".join(off["tender_id"]) + ". They are kept but hidden on the Dashboard by default.")
-    st.dataframe(df, use_container_width=True, hide_index=True)
-    empty = [c for c in ("buyer", "state", "value") if df[c].isna().any()]
-    if empty:
-        st.warning("Some fields came out empty: " + ", ".join(empty) + ". Tell Claude which tender, to fix it.")
-
-
 @st.fragment(run_every=3)
 def _watch() -> None:
     """Every 3 s: read newly saved list pages from Downloads and tell the user to go to the next page."""
@@ -138,26 +113,56 @@ def _watch() -> None:
         st.session_state["last_page"] = f"Page {n} done. {line}"
         if r["cards"]:
             notify(f"Page {n} done", f"{line}\nGo to the next page and press Ctrl+S.")
-            st.toast(f"Page {n} done: {r['targets']} target tenders. Go to the next page and press Ctrl+S.")
+            st.toast(f"Page {n} done: {r['targets']} match. Go to the next page and press Ctrl+S.")
         else:
             notify("Tender247 Desk: page not read", line)
-        st.rerun()          # refresh the shortlist below
+        st.rerun()          # refresh the shortlist
     n = st.session_state.get("pages_done", 0)
-    st.info(st.session_state.get("last_page", "Watching your Downloads… press Ctrl+S on page 1.")
-            + ("" if not n else "  \n**Go to the next page and press Ctrl+S.**"))
+    st.success(st.session_state.get("last_page", "Watching your Downloads… press Ctrl+S on page 1.")
+               + ("" if not n else "  \n**Go to the next page and press Ctrl+S.**"))
 
 
 def _shortlist() -> None:
     con = db()
-    df = pd.read_sql("SELECT s.tender_id, s.buyer_type, s.card_text, s.url, "
+    df = pd.read_sql("SELECT s.tender_id, s.stream, s.card_text, s.url, s.seen_at, "
                      "CASE WHEN t.tender_id IS NULL THEN 'to open' ELSE 'filed' END AS status "
                      "FROM shortlist s LEFT JOIN tenders t ON t.tender_id = s.tender_id ORDER BY s.seen_at DESC", con)
     con.close()
     if df.empty:
+        st.caption("Empty. Tenders from the search pages you save (step 2) appear here.")
         return
-    todo = df[df["status"] == "to open"]
-    st.write(f"**Shortlist:** {len(df)} target tenders found, {len(todo)} still to open and save.")
-    show_all = st.checkbox("Show filed ones too")
-    st.dataframe(df if show_all else todo, hide_index=True, use_container_width=True,
+    df["buyer_type"] = [buyer_type(t) for t in df["card_text"]]
+    hits = apply_cards(df)
+    todo = hits[hits["status"] == "to open"]
+    st.write(f"**{len(hits)}** of {len(df)} tenders read match your filters · **{len(todo)}** still to open and save.")
+    c1, c2 = st.columns(2)
+    show_filed = c1.checkbox("Show filed ones too")
+    show_all = c2.checkbox("Ignore filters (show every tender read)")
+    view = df if show_all else hits
+    if not show_filed:
+        view = view[view["status"] == "to open"]
+    st.dataframe(view[["tender_id", "buyer_type", "card_text", "url", "status"]], hide_index=True,
+                 use_container_width=True,
                  column_config={"url": st.column_config.LinkColumn("Open", display_text="Open in Chrome"),
+                                "buyer_type": "Buyer group",
                                 "card_text": st.column_config.TextColumn("What the list showed", width="large")})
+
+
+def _just_filed(since: str | None) -> None:
+    """The last few filed items, so you can check buyer/state/bidders came through."""
+    con = db()
+    q = ("SELECT tender_id, stream, category AS sorted_into, keyword, buyer, state, value, title, "
+         "(SELECT COUNT(*) FROM bids b WHERE b.tender_id=t.tender_id) AS bidders, "
+         "(SELECT bidder FROM bids b WHERE b.tender_id=t.tender_id AND is_winner=1 LIMIT 1) AS winner, folder "
+         "FROM tenders t ")
+    df = pd.read_sql(q + ("WHERE fetched_at >= ? " if since else "") + "ORDER BY fetched_at DESC LIMIT 10",
+                     con, params=(since,) if since else None)
+    con.close()
+    st.markdown("**Just filed**" if since else "**Last filed**")
+    if df.empty:
+        st.caption("Nothing filed yet.")
+        return
+    st.dataframe(df, use_container_width=True, hide_index=True)
+    empty = [c for c in ("buyer", "state", "value") if df[c].isna().any()]
+    if empty:
+        st.warning("Some fields came out empty: " + ", ".join(empty) + ". Tell Claude which tender, to fix it.")

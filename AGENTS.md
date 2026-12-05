@@ -4,7 +4,7 @@ Read this file first, then read HANDOFF.md. Both Claude Code and Codex work on t
 
 ## What this tool does
 1. Logs into Tender247 with Akademika's account.
-2. Searches tenders by our keywords (see `config/keywords.txt`).
+2. Keywords, buyer groups, states, portals etc. are the user's own, set on the app's Filter board (`config/filters.yaml`). Never pre-fill them.
 3. Downloads each tender's Excel files and documents.
 4. Files them into `data/tenders/<Category>/<Year>/<Tender ID>/`.
 5. Reads the Excels and pulls the needed fields (bidder, price, rank, winner, buyer, state, date) into one SQLite database: `data/tenders.db`.
@@ -12,7 +12,7 @@ Read this file first, then read HANDOFF.md. Both Claude Code and Codex work on t
 
 ## Project layout
 ```
-config/        settings.yaml (Tender247 URLs + page selectors), keywords.txt, categories.yaml,
+config/        settings.yaml (Tender247 URLs + page selectors), filters.yaml (written by the app), categories.yaml,
                dealer_rules.yaml, field_map.yaml (Excel header names), .env (login – never commit)
 common.py      shared paths, config loading, SQLite schema
 collector/     login + search + download (Selenium)

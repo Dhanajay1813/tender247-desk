@@ -24,6 +24,8 @@ from collector.run import STREAM_FOLDER, item_id, store_item
 
 SAVED_URL = re.compile(r"saved from url=\(\d+\)(\S+?)\s*-->")
 PAGE_EXT = {".html", ".htm"}
+AUTO = "_auto"                  # import folder whose tenders are sorted by the Filter board (the app uses it)
+NOT_MATCHING = "Not_matching"   # where tenders that fail the Filter board are kept
 KEYWORD_FILE = "_keyword.txt"   # optional: the search word this tender was found with (written by the app)
 
 
@@ -113,7 +115,7 @@ def main() -> None:
     new = skipped = 0
     for cat_dir in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "_done"):
         category = cat_dir.name
-        if category not in (cfg.get("profiles") or {}):
+        if category != AUTO and category not in (cfg.get("profiles") or {}):
             print(f"! {category}: not a category in settings.yaml profiles ({', '.join(cfg['profiles'])}) - skipped")
             continue
         folders = [cat_dir] + sorted(p for p in cat_dir.rglob("*") if p.is_dir() and not p.name.endswith("_files"))
@@ -133,22 +135,43 @@ def main() -> None:
                         _park(done, folder, [page, *files])
                         continue
                     assets = page.with_name(page.stem + "_files")
-                    summary = store_item(con, cfg, info["stream"], category, info["iid"], info["url"],
+                    sort_to = auto_category(info, cfg) if category == AUTO else category
+                    summary = store_item(con, cfg, info["stream"], sort_to, info["iid"], info["url"],
                                          info["fields"], info["title"], info["buyer"], info["site"],
                                          info["bid_rows"], files, keyword=keyword,
-                                         extra_docs=[{"path": page, "doc_type": "Page", "original_name": page.name}])
+                                         extra_docs=[{"path": page, "doc_type": "Page", "original_name": page.name}],
+                                         by_state=category == AUTO)
                     if assets.is_dir():
                         _park(done, folder, [assets])
                     if kw_file.exists():
                         _park(done, folder, [kw_file])
                     if not info["bid_rows"] and info["stream"] == "results":
                         summary += "  (no bidder table found on the page)"
-                    print(f"  + {category}/{STREAM_FOLDER[info['stream']]}: {summary}")
+                    print(f"  + {sort_to}/{STREAM_FOLDER[info['stream']]}: {summary}")
                     new += 1
                 except Exception as e:
                     print(f"  ! {rel}: {e}")
     con.close()
     print(f"Done. {new} filed, {skipped} already there.")
+
+
+def auto_category(info: dict, cfg: dict) -> str:
+    """Folder for one tender by the Filter board: its buyer group, "Unsorted" if it fits no group,
+    or NOT_MATCHING if it fails the filters."""
+    import pandas as pd
+    from common import buyer_type, source_name
+    from collector.run import _date_iso
+    from dashboard.filters import apply_tenders
+    from parser.excel import to_number
+    f = info["fields"]
+    group = buyer_type(info["buyer"], info["title"])
+    row = pd.DataFrame([{"title": info["title"] or "", "buyer": info["buyer"] or "", "state": f.get("state"),
+                         "source": source_name(info["site"], f.get("org_tender_id")), "value": to_number(f.get("value")),
+                         "closing_date": _date_iso(f.get("closing_date"), info["url"]), "stream": info["stream"],
+                         "buyer_type": group}])
+    if apply_tenders(row).empty:
+        return NOT_MATCHING
+    return group if group != "Other" else "Unsorted"
 
 
 def _park(done: Path, folder: Path, items: list[Path]) -> None:

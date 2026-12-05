@@ -50,7 +50,8 @@ def find_new(downloads: Path, max_age_hours: float) -> tuple[list[tuple[Path, st
 def pickup(category: str, keyword: str | None = None) -> list[str]:
     """Move newly saved pages (+ their ZIP and _files folder) into data/import/<category>/<id>/."""
     c = _cfg()
-    if category not in (settings().get("profiles") or {}):
+    from collector.importer import AUTO
+    if category != AUTO and category not in (settings().get("profiles") or {}):
         raise ValueError(f"Unknown category {category!r}")
     pages, zips = find_new(c["downloads_dir"], c["max_age_hours"])
     log: list[str] = []
