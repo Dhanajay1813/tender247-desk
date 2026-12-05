@@ -74,6 +74,7 @@ streamlit run dashboard/app.py    # opens the dashboard
 ## Session log
 
 ### 2026-12-05 — Claude Code — Desk: Filter board, auto-sort, first-time guide
+- Collect step 1 = pick Profile Query in Chrome (no keyword typing; board filters locally); link pasting moved to an optional expander.
 - **Did:** App pages: Start here (`dashboard/guide.py`), Filter board (`dashboard/filters.py`), Collect, Dashboard.
   Dhananjay asked that the tool add NO keywords itself: removed `config/keywords.txt` and `config/buyer_types.yaml`.
   Everything (keywords, leave-out words, buyer groups + their words, states, portals, part, value, closing dates) is

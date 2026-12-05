@@ -34,7 +34,8 @@ def show() -> None:
         st.markdown("### 3️⃣ Search and save each page of results")
         st.markdown(
             "Go to **Collect**.\n"
-            "1. Press **Open Results in Chrome** (or Tenders) and search with one of your keywords.\n"
+            "1. Press **Open Results in Chrome** (or Tenders), click **Profile Query** and pick your query. "
+            "No need to type keywords: the app filters by your Filter board.\n"
             "2. Turn on **Watch for saved pages**.\n"
             "3. On page 1 of the list in Chrome press **Ctrl+S** → choose **Webpage, Complete** → **Save**.\n"
             "4. A pop-up says *Page 1 done*. Go to page 2 in Chrome and press **Ctrl+S** again. Repeat to the last page.\n"

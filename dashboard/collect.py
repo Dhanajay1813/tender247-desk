@@ -31,25 +31,20 @@ def show() -> None:
                "New here? Open **Start here** in the sidebar first.")
     st.info(summary() + "  ·  change them on the **Filter board** page.")
 
-    # ---- Step 1: search ---------------------------------------------------------
-    st.subheader("Step 1 · Search on Tender247")
+    # ---- Step 1: open your Profile Query ------------------------------------------------
+    st.subheader("Step 1 · Open your Profile Query on Tender247")
     streams = cfg["tender247"]["streams"]
     c1, c2 = st.columns(2)
     c1.link_button("Open Results in Chrome (bidders, winners)", streams["results"]["list_url"],
                    use_container_width=True)
     c2.link_button("Open Tenders in Chrome (new / live)", streams["tenders"]["list_url"], use_container_width=True)
+    st.markdown("In Chrome, click **Profile Query** and pick your query. No need to type keywords there: "
+                "the app checks every tender against your **Filter board** keywords by itself.")
     kws = keywords()
-    if kws:
-        st.caption("Your keywords from the Filter board. Click the copy icon, then paste into Tender247's search box:")
-        cols = st.columns(4)
-        for i, w in enumerate(kws):
-            cols[i % 4].code(w, language=None)
-    else:
-        st.caption("Tip: write your keywords on the **Filter board** and they appear here, ready to copy.")
 
     # ---- Step 2: go through the search pages --------------------------------------
     st.subheader("Step 2 · Go through the search pages")
-    st.markdown("Turn on **Watch**. Then on **each page** of Tender247's list press **Ctrl+S** "
+    st.markdown("Turn on **Watch**. Then on **each page** of your Profile Query list press **Ctrl+S** "
                 "→ *Webpage, Complete* → Save (to Downloads). A pop-up tells you when to go to the next page.")
     c1, c2 = st.columns(2)
     watching = c1.toggle("Watch for saved pages", key="watching")
@@ -63,13 +58,14 @@ def show() -> None:
     st.subheader("Step 3 · Your shortlist")
     _shortlist()
 
-    # ---- Step 4: open and save one tender --------------------------------------------
-    st.subheader("Step 4 · Open a tender and save it")
-    link = st.text_input("Or paste any Tender247 link", placeholder="https://www.tender247.com/auth/result/...")
-    if link.strip().startswith("https://www.tender247.com/"):
-        st.link_button("Open in Chrome", link.strip(), type="primary")
-    st.markdown("On the tender's page in Chrome press **Ctrl+S** → *Webpage, Complete* → Save (to Downloads). "
-                "That is enough. *Optional:* **Download All Documents** if you also want its PDFs/BOQ.")
+    # ---- Step 4: save the tenders you want ------------------------------------------------
+    st.subheader("Step 4 · Save the tenders you want")
+    st.markdown("In the shortlist above, click **Open in Chrome**. On the tender's page press **Ctrl+S** → "
+                "*Webpage, Complete* → Save. *Optional:* **Download All Documents** for its PDFs/BOQ.")
+    with st.expander("Have a Tender247 link from somewhere else? (optional)"):
+        link = st.text_input("Paste it here", placeholder="https://www.tender247.com/auth/result/...")
+        if link.strip().startswith("https://www.tender247.com/"):
+            st.link_button("Open in Chrome", link.strip())
 
     # ---- Step 5: pick up, filter and sort ------------------------------------------------
     st.subheader("Step 5 · Pick up, filter and sort")
