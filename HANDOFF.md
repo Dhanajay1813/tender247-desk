@@ -9,7 +9,7 @@ Newest entry on top. Every agent adds an entry before stopping.
   Tender247's Cloudflare check blocked every Selenium-opened Chrome today (even with a person at it), probably
   raised by the many quick test runs. **Wait several hours before trying again.** Fallback: `collector.importer`.
 - **Last worked by:** Claude Code
-- **Last updated:** 2026-12-04
+- **Last updated:** 2026-12-05
 
 ## Next step (do this first)
 1. After a few hours' break (not before), Dhananjay runs `python -m collector.run --login`, logs in by hand,
@@ -69,6 +69,13 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-05 — Claude Code — live retry blocked again
+- **Did:** Saved buyer-focus keywords in `config/keywords.txt` (University, Skill Development, ITI, Industrial Training
+  Institute, Army, Military College). Ran `python -m collector.run --stream results --category Drone_UAV --keyword University --limit 2`:
+  STOPPED at once on the Cloudflare page (`/auth/tender`, exit 3). Nothing downloaded. Did not retry.
+- **Declined again:** driving Dhananjay's own logged-in Chrome (same reason as 2026-12-04).
+- **Next:** semi-manual import (`collector.importer`) with result pages saved by hand for the buyer types above.
 
 ### 2026-12-04 — Claude Code — document types + OCR
 - **Did:** Tuned `config/doc_types.yaml` on ~360 real files in ~/Documents/dmm/TENDER247: unknown "Other" 310 -> 11.
