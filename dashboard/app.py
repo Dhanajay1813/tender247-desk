@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from common import db  # noqa: E402
+from common import buyer_type, db  # noqa: E402
 from dashboard.dealers import dealer_table  # noqa: E402
 
 st.set_page_config(page_title="Tender247 Desk", layout="wide")
@@ -50,6 +50,7 @@ with st.sidebar:
         st.code((r.stdout + r.stderr)[-4000:])
 
 tenders, bids, documents = load()
+tenders["buyer_type"] = [buyer_type(b, t) for b, t in zip(tenders["buyer"], tenders["title"])]
 
 if tenders.empty:
     st.info("No tenders yet. Save Tender247 pages and ZIPs into data/import/<Category>/, then press Refresh.")
@@ -58,6 +59,9 @@ if tenders.empty:
 # ---- Filters -------------------------------------------------------------
 with st.sidebar:
     st.header("Filters")
+    targets_only = st.toggle("Target buyers only", value=True,
+                             help="Universities, skill development, ITIs, army colleges (config/buyer_types.yaml)")
+    btypes = st.multiselect("Buyer type", sorted(tenders["buyer_type"].unique()))
     parts = st.multiselect("Part", sorted(tenders["stream"].dropna().unique()),
                            help="tenders = new tenders, results = finished tenders with bidders")
     cats = st.multiselect("Category", sorted(tenders["category"].dropna().unique()))
@@ -68,6 +72,10 @@ with st.sidebar:
     bidder_q = st.text_input("Bidder contains")
 
 t = tenders.copy()
+if targets_only:
+    t = t[t["buyer_type"] != "Other"]
+if btypes:
+    t = t[t["buyer_type"].isin(btypes)]
 if parts:
     t = t[t["stream"].isin(parts)]
 if sources:
@@ -104,15 +112,15 @@ with tab1:
         st.download_button("Download dealer list (CSV)", d.to_csv(index=False), "dealers.csv")
 
 with tab2:
-    show = t[["tender_id", "stream", "category", "source", "title", "buyer", "state", "closing_date", "value",
+    show = t[["tender_id", "stream", "category", "source", "title", "buyer", "buyer_type", "state", "closing_date", "value",
               "emd", "stage", "org_tender_id", "folder", "url"]]
     st.dataframe(show, use_container_width=True, hide_index=True,
                  column_config={"url": st.column_config.LinkColumn("Tender247 link")})
     st.download_button("Download tenders (CSV)", show.to_csv(index=False), "tenders.csv")
 
 with tab3:
-    show = b.merge(t[["tender_id", "title", "buyer", "state"]], on="tender_id", how="left")
-    show = show[["tender_id", "title", "buyer", "state", "bidder", "price", "rank", "is_winner", "status", "source_file"]]
+    show = b.merge(t[["tender_id", "title", "buyer", "buyer_type", "state"]], on="tender_id", how="left")
+    show = show[["tender_id", "title", "buyer", "buyer_type", "state", "bidder", "price", "rank", "is_winner", "status", "source_file"]]
     st.dataframe(show.sort_values(["tender_id", "rank"]), use_container_width=True, hide_index=True)
     st.download_button("Download bids (CSV)", show.to_csv(index=False), "bids.csv")
 

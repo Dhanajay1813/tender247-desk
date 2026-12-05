@@ -1,0 +1,13 @@
+# Target buyers (Dhananjay, 2026-12-05). A tender's buyer gets the FIRST type whose words appear in its
+# buyer name (or, if the buyer is empty, its title). Words match whole words, case ignored. Add words freely.
+# Buyers that match nothing are "Other" (not a target).
+types:
+  ITI: [ITI, Industrial Training Institute, Industrial Training Institutes, Govt ITI, Government ITI]
+  Skill_Development: [Skill Development, Skilling, Directorate of Training, Directorate General of Training,
+                      DGT, Vocational Training, Vocational Education, Technical Education, Employment and Training,
+                      Skill Mission, Kaushal]
+  Army_College: [Army, Military, Military College, Military Engineering, Defence, Indian Army, College of Military,
+                 MCTE, MCEME, MCME, CME, Signals, EME, Cadets, NDA, Sainik]
+  University: [University, Vishwavidyalaya, Vishwavidyalay, Vidyapeeth, IIT, NIT, IIIT, Indian Institute,
+               National Institute of Technology, Institute of Technology, Deemed University]
+default: Other

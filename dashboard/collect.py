@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from collector.pickup import _cfg, find_new, pickup
-from common import CONFIG, ROOT, db, keywords, settings
+from common import CONFIG, ROOT, buyer_type, db, keywords, settings
 
 KW_FILE = CONFIG / "keywords.txt"
 KW_HEADER = "# One search keyword per line. Lines starting with # are ignored. (Edited in the app.)\n"
@@ -104,6 +104,11 @@ def _just_filed(since: str | None) -> None:
     if df.empty:
         st.info("Nothing filed yet.")
         return
+    df.insert(4, "buyer_type", [buyer_type(b, t) for b, t in zip(df["buyer"], df["title"])])
+    off = df[df["buyer_type"] == "Other"]
+    if not off.empty:
+        st.warning(f"{len(off)} not from a target buyer (university / skill development / ITI / army college): "
+                   + ", ".join(off["tender_id"]) + ". They are kept but hidden on the Dashboard by default.")
     st.dataframe(df, use_container_width=True, hide_index=True)
     empty = [c for c in ("buyer", "state", "value") if df[c].isna().any()]
     if empty:

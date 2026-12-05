@@ -54,6 +54,16 @@ def categorise(title: str) -> str:
     return cfg.get("default", "Uncategorised")
 
 
+def buyer_type(buyer: str | None, title: str | None = None) -> str:
+    """Target-buyer type (config/buyer_types.yaml) from the buyer name, or the title if the buyer is empty."""
+    cfg = load_yaml("buyer_types.yaml")
+    t = f" {norm(buyer or title or '')} "
+    for kind, words in (cfg.get("types") or {}).items():
+        if any(norm(w) and f" {norm(w)} " in t for w in words or []):
+            return kind
+    return cfg.get("default", "Other")
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tenders (
     tender_id     TEXT PRIMARY KEY,

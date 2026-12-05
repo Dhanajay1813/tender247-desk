@@ -29,7 +29,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 
 ## Check it works
 ```bash
-pytest -q                         # 18 tests, all must pass
+pytest -q                         # 19 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -83,6 +83,7 @@ streamlit run dashboard/app.py    # opens the dashboard
   The tool itself never opens or downloads from Tender247. Dashboard: `width="stretch"` -> `use_container_width=True`
   (installed Streamlit is 1.45, which crashed on it). 17 tests.
 - Documents ZIP is optional (Dhananjay does not want all docs): Ctrl+S page alone is filed with bidders.
+- Target buyers: `config/buyer_types.yaml` + `common.buyer_type()`; Dashboard "Target buyers only" (on by default), Collect warns on non-targets.
 - **Next:** Dhananjay saves 2 real result pages (Ctrl+S); check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
 
 ### 2026-12-05 — Claude Code — live retry blocked again

@@ -300,3 +300,13 @@ def test_pickup_page_only(tmp_root, monkeypatch):
     assert tuple(t) == ("Pune Municipal Corporation", "Maharashtra", 450000)
     bids = con.execute("SELECT bidder, is_winner FROM bids ORDER BY rank").fetchall()
     assert [tuple(b) for b in bids] == [("Alpha Drones Pvt Ltd", 1), ("Beta Aero", 0)]
+
+
+def test_buyer_type():
+    from common import buyer_type
+    assert buyer_type("Government ITI, Nagpur") == "ITI"
+    assert buyer_type("Directorate of Training, Maharashtra") == "Skill_Development"
+    assert buyer_type("Military College of Telecommunication Engineering") == "Army_College"
+    assert buyer_type("Savitribai Phule Pune University") == "University"
+    assert buyer_type("Pune Municipal Corporation") == "Other"
+    assert buyer_type(None, "Supply of kits to Govt ITI Aundh") == "ITI"
