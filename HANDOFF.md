@@ -5,69 +5,66 @@ Newest entry on top. Every agent adds an entry before stopping.
 ---
 
 ## Current status
-- **Overall:** v0.2 merged (2026-12-04): saved manual login (`--login`), slow pacing (10–15 s), run cap, STOP on any block page.
-  Tender247's Cloudflare check blocked every Selenium-opened Chrome today (even with a person at it), probably
-  raised by the many quick test runs. **Wait several hours before trying again.** Fallback: `collector.importer`.
+- **Overall:** "Tender247 Desk" desktop app works end to end on made-up pages (21 tests). Dhananjay browses
+  Tender247 in his own Chrome and saves pages with Ctrl+S; the app reads list pages (Watch + pop-up per page),
+  shortlists by his Filter board, picks up saved tender pages from ~/Downloads, filters, sorts into folders, reads
+  bidders, shows the Dashboard. Not yet tried on a REAL saved list page or result page.
+- **Live collector** (`collector/run.py`): stops at Tender247's security check (exit 3), last tried 2026-12-05.
 - **Last worked by:** Claude Code
 - **Last updated:** 2026-12-05
 
 ## Next step (do this first)
-0. (2026-12-05) Use the **Tender247 Desk** desktop app: save 2 real result pages + ZIPs in Chrome, press
-   "Pick up, file and read", fix any empty field's xpath in `config/settings.yaml`. Do NOT retry `collector.run`
-   (blocked again 2026-12-05).
-1. After a few hours' break (not before), Dhananjay runs `python -m collector.run --login`, logs in by hand,
-   presses Enter. If Chrome only shows "Performing security verification" and spins: close it, stop, and use the
-   semi-manual import instead (see `collector/importer.py` docstring). Never add workarounds.
-2. If login works: `python -m collector.run --stream results --category Drone_UAV --limit 2`, then `python -m parser.run`;
-   check bidders/buyer/state in the dashboard; fix any empty field's xpath in `config/settings.yaml`.
-3. Company data (request): see what a bidder name on a result page links to; then add a `companies` table +
-   `data/companies/<Company>/`.
-4. (No Tender247 needed) Read bidders out of the result documents, not only the result page: GeM
-   `FinancialResult` PDFs ("List of Sellers Qualified Financially": seller, total price, rank), `Participants`
-   PDFs (all sellers who bid), `Contract` (winner + order value), NIC `ResultSummary` HTML. Test on
-   ~/Documents/dmm/TENDER247 (Dhananjay's reference folder of real downloads; read-only, never commit it).
+1. With Dhananjay: open the app (Desktop icon "Tender247 Desk"), fill the Filter board, turn on Watch, save ONE
+   real Profile Query list page (Ctrl+S). Check `collector/listpage.read_list()` finds every card and that the card
+   text holds buyer/state/value. Fix card detection if not (test with that page; do not commit it, it is in data/).
+2. Save ONE real result page (Ctrl+S) -> Collect step 5. Check buyer/state/value/bidders in "Just filed"; fix any
+   empty field's xpath in `config/settings.yaml -> streams.<part>.fields`.
+3. Requested by Dhananjay, not built yet:
+   a. "Open next" button in the shortlist (opens the next to-open tender in his Chrome via st.link_button) and
+      auto-filing while Watch is on (call pickup(AUTO) + importer + parser inside `collect._watch()` when a
+      saved tender page appears) so step 5's button is no longer needed.
+   b. If list cards hold enough data: file live TENDERS straight from list pages (no opening each).
+4. Company data: what a bidder name on a result page links to -> `companies` table + `data/companies/<Company>/`.
+5. Read bidders from result documents too: GeM FinancialResult / Participants / Contract PDFs, NIC
+   ResultSummary HTML. Test on ~/Documents/dmm/TENDER247 (read-only reference, never commit).
 
 ## Check it works
 ```bash
 pytest -q                         # 21 tests, all must pass
-python -m collector.importer      # files whatever is in data/import/<Category>/
-streamlit run dashboard/app.py    # opens the dashboard
+app/tender247-desk.sh             # opens the app; check all 4 pages load
 ```
 
 ## What exists
 | Part | File | State |
 |---|---|---|
-| Config | `config/*.yaml`, `keywords.txt` | Structure done; Tender247 selectors, keywords, categories words, dealer rules = TODO |
-| Database | `common.py` | Done: tables `tenders`, `bids`, `documents` in `data/tenders.db` |
-| Collector | `collector/run.py` | Logic done (login → search → open tender → download → file into `data/tenders/<Category>/<Year>/<ID>/`). Untested on real site: needs selectors |
-| Parser | `parser/excel.py`, `parser/run.py` | Done + tested: finds header row anywhere in first 30 rows, reads bidder/price/rank/status, marks winner (rank 1 or status words) |
-| Dashboard | `dashboard/app.py`, `dealers.py` | Done + tested: Refresh button, filters, Dealer view / Tenders / Bids tabs, CSV downloads |
+| App shell + pages | `dashboard/app.py`, `guide.py`, `filters.py`, `collect.py` | Done, tested headless (AppTest) |
+| Filter board | `config/filters.yaml` via `common.filters()` | Done; empty until Dhananjay fills it |
+| List-page reader | `collector/listpage.py` | Done on made-up page; real layout unchecked |
+| Pickup + auto-sort | `collector/pickup.py`, `importer.auto_category()` | Done + tested |
+| Importer / store | `collector/importer.py`, `run.store_item()` | Done + tested |
+| Documents + OCR | `collector/docs.py`, `config/doc_types.yaml` | Done, tuned on ~360 real files |
+| Parser | `parser/excel.py`, `parser/run.py` | Done + tested |
+| Dealer view | `dashboard/dealers.py` | Done; thresholds in dealer_rules.yaml are placeholders |
+| Live collector | `collector/run.py` | Selectors mapped; stops at the site's security check |
 
 ## Half-done work
-- None in code. All gaps are config values marked TODO.
+- None in code.
 
 ## Open bugs
-- **Login blocked:** www.tender247.com shows a Cloudflare "Performing security verification" page to the
-  Selenium browser and never lets it through: not after 60 s, not in a fresh window, and not even when a person
-  is at the window (it just spins). `login()` now waits for a person (commit 7fb9307), but that does not help.
-  Getting round the check (stealth drivers, hiding automation) is NOT an option: it evades the site's bot protection.
+- Installed Streamlit is 1.45: `width="stretch"` crashes; use `use_container_width=True`.
 
 ## Questions for Dhananjay
-- Company data: where on Tender247 is it (click a bidder name on a result? a "Company"/"Competitor" menu)? Which fields do you want?
-- Sample Excels from 2–3 tenders (to confirm `config/field_map.yaml`)
-- Keyword list
-- Category names to keep + words for each (`config/categories.yaml`)
-- Dealer rules (`config/dealer_rules.yaml`: numbers there are placeholders, not agreed)
-- How Akademika appears in bidder lists (`our_company_names`)
-- Does our Tender247 plan include Excel export or an API?
+- Company data: where on Tender247 is it, which fields?
+- Dealer rules (`config/dealer_rules.yaml`): numbers are placeholders.
+- How Akademika appears in bidder lists (`our_company_names`).
+- Does the Tender247 plan include Excel export of lists, or API / automated access? (would make collection hands-free)
 
 ## Decisions made
-- 2026-12-04: Semi-manual collection (save pages by hand + importer); Tender247 API too expensive; no bot-check workarounds
-- SQLite database in `data/tenders.db`
-- Streamlit dashboard with manual Refresh (no auto-refresh)
-- 3–5 second random wait between tenders; one browser, no parallel downloads
-- A tender already in the database is never downloaded again
-- Winner = rank 1, or a status containing win / winner / awarded / successful / L1 / selected
+- 2026-12-05: Dhananjay's own words only (no pre-filled keywords/buyers); Filter board; auto-sort by buyer group/state.
+- 2026-12-05: Documents ZIP optional; Ctrl+S page alone is enough.
+- 2026-12-04: Semi-manual collection (save pages by hand); Tender247 API judged too expensive at the time.
+- SQLite in `data/tenders.db`; Streamlit app; a tender already in the DB is never fetched again.
+- Winner = rank 1, or a status containing win / winner / awarded / successful / L1 / selected.
 
 ---
 
