@@ -29,7 +29,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 
 ## Check it works
 ```bash
-pytest -q                         # 19 tests, all must pass
+pytest -q                         # 20 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -84,7 +84,12 @@ streamlit run dashboard/app.py    # opens the dashboard
   (installed Streamlit is 1.45, which crashed on it). 17 tests.
 - Documents ZIP is optional (Dhananjay does not want all docs): Ctrl+S page alone is filed with bidders.
 - Target buyers: `config/buyer_types.yaml` + `common.buyer_type()`; Dashboard "Target buyers only" (on by default), Collect warns on non-targets.
-- **Next:** Dhananjay saves 2 real result pages (Ctrl+S); check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
+- Page-by-page: Collect -> "Watch for saved pages" (st.fragment every 3 s) reads search LIST pages saved with Ctrl+S
+  (`collector/listpage.py`), keeps target-buyer cards in the new `shortlist` table (card = biggest block holding one
+  tender link; buyer type from the whole card text), moves the page to data/import/_lists/, and notifies
+  ("Page N done... go to the next page") via notify-send + toast. Dhananjay changes pages himself; the tool never
+  pages through Tender247. Only tested on a made-up list page.
+- **Next:** check on a REAL saved list page that cards and buyer names are read; then Dhananjay saves 2 real result pages (Ctrl+S); check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
 
 ### 2026-12-05 — Claude Code — live retry blocked again
 - **Did:** Saved buyer-focus keywords in `config/keywords.txt` (University, Skill Development, ITI, Industrial Training

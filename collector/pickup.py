@@ -36,6 +36,9 @@ def find_new(downloads: Path, max_age_hours: float) -> tuple[list[tuple[Path, st
             continue
         ext = f.suffix.lower()
         if ext in PAGE_EXT:
+            from collector.listpage import list_url   # a saved search LIST page is not a tender page
+            if list_url(f):
+                continue
             url = page_url(f)
             if url and item_id(url):
                 pages.append((f, item_id(url)))

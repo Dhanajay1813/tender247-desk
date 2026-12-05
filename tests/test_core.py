@@ -310,3 +310,43 @@ def test_buyer_type():
     assert buyer_type("Savitribai Phule Pune University") == "University"
     assert buyer_type("Pune Municipal Corporation") == "Other"
     assert buyer_type(None, "Supply of kits to Govt ITI Aundh") == "ITI"
+
+
+SAVED_LIST_PAGE = """<!DOCTYPE html>
+<!-- saved from url=(0038)https://www.tender247.com/auth/result -->
+<html><body><div id="list">
+<div class="card"><h3>Supply of drone trainer kits</h3><span>Government ITI, Aundh, Pune</span>
+  <a href="/auth/result/700001/drone-trainer">View</a></div>
+<div class="card"><h3>Road repair works</h3><span>Pune Municipal Corporation</span>
+  <a href="/auth/result/700002/road-repair">View</a></div>
+<div class="card"><h3>IoT lab equipment</h3><span>Savitribai Phule Pune University</span>
+  <a href="/auth/result/700003/iot-lab">View</a></div>
+</div></body></html>"""
+
+
+def test_saved_list_page_shortlists_target_buyers(tmp_root, monkeypatch):
+    from collector import listpage, pickup
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), import_dir=str(tmp_root / "import"))
+        s["pickup"] = {"downloads_dir": str(dl), "max_age_hours": 12}
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(listpage, "settings", fake_settings)
+    monkeypatch.setattr(listpage, "path", common.path)
+    monkeypatch.setattr(pickup, "settings", fake_settings)
+    (dl / "Tender247.html").write_text(SAVED_LIST_PAGE, encoding="utf-8")
+    assert pickup.find_new(dl, 12) == ([], [])          # a list page is not picked up as a tender
+    [r] = listpage.process_new()
+    assert (r["cards"], r["targets"], r["new"]) == (3, 2, 2)
+    con = common.db()
+    rows = con.execute("SELECT tender_id, buyer_type, url FROM shortlist ORDER BY tender_id").fetchall()
+    assert [tuple(x)[:2] for x in rows] == [("R700001", "ITI"), ("R700003", "University")]
+    assert rows[0]["url"] == "https://www.tender247.com/auth/result/700001/"
+    assert list(dl.iterdir()) == []                     # page moved away, so it is read only once
+    assert listpage.process_new() == []

@@ -95,6 +95,15 @@ CREATE TABLE IF NOT EXISTS documents (
     path       TEXT,
     kind       TEXT
 );
+CREATE TABLE IF NOT EXISTS shortlist (
+    tender_id  TEXT PRIMARY KEY,   -- T.../R... as in tenders
+    stream     TEXT,
+    url        TEXT,
+    card_text  TEXT,               -- what the search list showed for it
+    buyer_type TEXT,
+    list_file  TEXT,
+    seen_at    TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_bids_tender ON bids(tender_id);
 CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
 """

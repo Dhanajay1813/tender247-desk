@@ -12,6 +12,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
 from common import CONFIG, ROOT, buyer_type, db, keywords, settings
 
@@ -47,6 +48,18 @@ def show() -> None:
     cols = st.columns(4)
     for i, w in enumerate(keywords()):
         cols[i % 4].code(w, language=None)
+
+    # ---- 2b. Go through the result pages -----------------------------------------
+    st.subheader("Go through the search pages")
+    st.markdown("Search on Tender247, then on **each page** of the list press **Ctrl+S** (Webpage, Complete). "
+                "The app reads it, keeps tenders from target buyers, and **notifies you to go to the next page**.")
+    c1, c2 = st.columns([1, 1])
+    watching = c1.toggle("Watch for saved pages", key="watching")
+    if c2.button("Start a new search (page count back to 1)"):
+        st.session_state["pages_done"] = 0
+    if watching:
+        _watch()
+    _shortlist()
 
     # ---- 3. Paste a link ------------------------------------------------------
     st.subheader("3 · Open a tender or result")
@@ -113,3 +126,38 @@ def _just_filed(since: str | None) -> None:
     empty = [c for c in ("buyer", "state", "value") if df[c].isna().any()]
     if empty:
         st.warning("Some fields came out empty: " + ", ".join(empty) + ". Tell Claude which tender, to fix it.")
+
+
+@st.fragment(run_every=3)
+def _watch() -> None:
+    """Every 3 s: read newly saved list pages from Downloads and tell the user to go to the next page."""
+    for r in process_new():
+        st.session_state["pages_done"] = st.session_state.get("pages_done", 0) + 1
+        n = st.session_state["pages_done"]
+        line = summary_line(r)
+        st.session_state["last_page"] = f"Page {n} done. {line}"
+        if r["cards"]:
+            notify(f"Page {n} done", f"{line}\nGo to the next page and press Ctrl+S.")
+            st.toast(f"Page {n} done: {r['targets']} target tenders. Go to the next page and press Ctrl+S.")
+        else:
+            notify("Tender247 Desk: page not read", line)
+        st.rerun()          # refresh the shortlist below
+    n = st.session_state.get("pages_done", 0)
+    st.info(st.session_state.get("last_page", "Watching your Downloads… press Ctrl+S on page 1.")
+            + ("" if not n else "  \n**Go to the next page and press Ctrl+S.**"))
+
+
+def _shortlist() -> None:
+    con = db()
+    df = pd.read_sql("SELECT s.tender_id, s.buyer_type, s.card_text, s.url, "
+                     "CASE WHEN t.tender_id IS NULL THEN 'to open' ELSE 'filed' END AS status "
+                     "FROM shortlist s LEFT JOIN tenders t ON t.tender_id = s.tender_id ORDER BY s.seen_at DESC", con)
+    con.close()
+    if df.empty:
+        return
+    todo = df[df["status"] == "to open"]
+    st.write(f"**Shortlist:** {len(df)} target tenders found, {len(todo)} still to open and save.")
+    show_all = st.checkbox("Show filed ones too")
+    st.dataframe(df if show_all else todo, hide_index=True, use_container_width=True,
+                 column_config={"url": st.column_config.LinkColumn("Open", display_text="Open in Chrome"),
+                                "card_text": st.column_config.TextColumn("What the list showed", width="large")})
