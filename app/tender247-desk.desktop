@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tender247 Desk
+Comment=File and read Tender247 tenders you saved in Chrome
+Exec=/home/akademika4675/tender247-tool/app/tender247-desk.sh
+Icon=folder-documents
+Terminal=false
+Categories=Office;

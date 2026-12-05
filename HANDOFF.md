@@ -12,6 +12,9 @@ Newest entry on top. Every agent adds an entry before stopping.
 - **Last updated:** 2026-12-05
 
 ## Next step (do this first)
+0. (2026-12-05) Use the **Tender247 Desk** desktop app: save 2 real result pages + ZIPs in Chrome, press
+   "Pick up, file and read", fix any empty field's xpath in `config/settings.yaml`. Do NOT retry `collector.run`
+   (blocked again 2026-12-05).
 1. After a few hours' break (not before), Dhananjay runs `python -m collector.run --login`, logs in by hand,
    presses Enter. If Chrome only shows "Performing security verification" and spins: close it, stop, and use the
    semi-manual import instead (see `collector/importer.py` docstring). Never add workarounds.
@@ -26,7 +29,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 
 ## Check it works
 ```bash
-pytest -q                         # 16 tests, all must pass
+pytest -q                         # 17 tests, all must pass
 python -m collector.importer      # files whatever is in data/import/<Category>/
 streamlit run dashboard/app.py    # opens the dashboard
 ```
@@ -69,6 +72,17 @@ streamlit run dashboard/app.py    # opens the dashboard
 ---
 
 ## Session log
+
+### 2026-12-05 — Claude Code — Tender247 Desk (desktop app)
+- **Did:** Built the desktop app Dhananjay asked for. Desktop icon "Tender247 Desk" (`app/tender247-desk.sh`,
+  `app/tender247-desk.desktop`, copied to ~/Desktop and ~/.local/share/applications) starts Streamlit on
+  localhost:8517 and opens it as a Chrome app window. New **Collect** page (`dashboard/collect.py`): edit keywords,
+  open Tender247 Results/Tenders in his own Chrome, paste a link to open it, then **Pick up, file and read**:
+  `collector/pickup.py` moves pages (Ctrl+S) + `Tender_<id>.zip` saved in ~/Downloads (last 12 h, `settings.yaml -> pickup`)
+  into `data/import/<Category>/<id>/` with a `_keyword.txt`, then runs importer + parser and shows what was filed.
+  The tool itself never opens or downloads from Tender247. Dashboard: `width="stretch"` -> `use_container_width=True`
+  (installed Streamlit is 1.45, which crashed on it). 17 tests.
+- **Next:** Dhananjay saves 2 real result pages + ZIPs; check buyer/state/value/bidders in "Just filed"; fix empty xpaths.
 
 ### 2026-12-05 — Claude Code — live retry blocked again
 - **Did:** Saved buyer-focus keywords in `config/keywords.txt` (University, Skill Development, ITI, Industrial Training

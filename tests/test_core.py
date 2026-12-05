@@ -232,3 +232,42 @@ def test_scanned_pdf_is_ocr_read(tmp_path):
     saved = file_documents([f], out, "Drone_UAV_GeM_R1")
     assert saved[0]["doc_type"] == "Participants"
     assert saved[0]["ocr_text"] and "PARTICIPATED" in saved[0]["ocr_text"].read_text().upper()
+
+
+def test_pickup_from_downloads(tmp_root, monkeypatch):
+    """Page (Ctrl+S) + ZIP saved in Downloads -> moved to import/<Category>/<id>/ -> filed with its keyword."""
+    import os
+    import time
+    import zipfile
+    from collector import importer, pickup
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), tenders_dir=str(tmp_root / "tenders"),
+                          import_dir=str(tmp_root / "import"))
+        s["pickup"] = {"downloads_dir": str(dl), "max_age_hours": 12}
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "settings", fake_settings)
+    monkeypatch.setattr(pickup, "path", common.path)
+    (dl / "Supply of survey drone kit.html").write_text(SAVED_RESULT_PAGE, encoding="utf-8")
+    (dl / "Supply of survey drone kit_files").mkdir()
+    with zipfile.ZipFile(dl / "Tender_555123.zip", "w") as zf:
+        zf.writestr("BOQ.xlsx", b"not really excel")
+    old = dl / "Tender_999999.zip"                 # an old download: must be left alone
+    old.write_bytes(b"x")
+    os.utime(old, (time.time() - 3 * 86400,) * 2)
+
+    log = pickup.pickup("Drone_UAV", "University")
+    assert log == ["+ 555123: page + Tender_555123.zip"]
+    assert sorted(p.name for p in dl.iterdir()) == ["Tender_999999.zip"]
+    importer.main()
+    con = common.db()
+    t = con.execute("SELECT tender_id, keyword FROM tenders").fetchone()
+    assert tuple(t) == ("R555123", "University")
+    kinds = {r[0] for r in con.execute("SELECT doc_type FROM documents")}
+    assert kinds == {"Bidders", "Page", "BOQ"}

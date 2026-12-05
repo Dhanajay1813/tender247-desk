@@ -24,6 +24,7 @@ from collector.run import STREAM_FOLDER, item_id, store_item
 
 SAVED_URL = re.compile(r"saved from url=\(\d+\)(\S+?)\s*-->")
 PAGE_EXT = {".html", ".htm"}
+KEYWORD_FILE = "_keyword.txt"   # optional: the search word this tender was found with (written by the app)
 
 
 def page_url(file: Path) -> str | None:
@@ -87,7 +88,7 @@ def read_page(file: Path, cfg: dict) -> dict:
 
 def _plan(folder: Path) -> list[tuple[Path, list[Path]]]:
     """Pair each saved page in `folder` with the other files (ZIPs etc.) that belong to it."""
-    files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")]
+    files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".") and f.name != KEYWORD_FILE]
     pages = [f for f in files if f.suffix.lower() in PAGE_EXT and page_url(f)]
     others = [f for f in files if f not in pages and f.suffix.lower() not in (".crdownload", ".part", ".tmp")]
     if len(pages) == 1:
@@ -119,6 +120,8 @@ def main() -> None:
         for folder in folders:
             if any(part.endswith("_files") for part in folder.relative_to(cat_dir).parts):
                 continue
+            kw_file = folder / KEYWORD_FILE
+            keyword = kw_file.read_text(encoding="utf-8").strip() or None if kw_file.exists() else None
             for page, files in _plan(folder):
                 rel = page.relative_to(root)
                 try:
@@ -132,10 +135,12 @@ def main() -> None:
                     assets = page.with_name(page.stem + "_files")
                     summary = store_item(con, cfg, info["stream"], category, info["iid"], info["url"],
                                          info["fields"], info["title"], info["buyer"], info["site"],
-                                         info["bid_rows"], files,
+                                         info["bid_rows"], files, keyword=keyword,
                                          extra_docs=[{"path": page, "doc_type": "Page", "original_name": page.name}])
                     if assets.is_dir():
                         _park(done, folder, [assets])
+                    if kw_file.exists():
+                        _park(done, folder, [kw_file])
                     if not info["bid_rows"] and info["stream"] == "results":
                         summary += "  (no bidder table found on the page)"
                     print(f"  + {category}/{STREAM_FOLDER[info['stream']]}: {summary}")
