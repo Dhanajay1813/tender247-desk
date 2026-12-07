@@ -516,3 +516,10 @@ def test_t247_run_page_files_bidders_by_state(tmp_root, monkeypatch):
     (dl / "T247_run_20261207T100500_p1.json").write_text(json.dumps(RUN_PAGE), encoding="utf-8")
     [again] = runfile.process_new()
     assert (again["new"], again["filed"]) == (0, [])     # same page again: nothing doubled
+
+
+def test_score_counts_each_of_your_words_once():
+    kws = ["multimeter", "digital multimeter", "Microprocessor", "Fiber Optic", "DSO"]
+    text = "Supply of Digital Multimeter, microprocessor trainer kit and fiber-optic trainer"
+    assert common.matched_words(text, kws) == ["digital multimeter", "Microprocessor", "Fiber Optic"]
+    assert common.matched_words("Laying of OFC cable", kws) == []

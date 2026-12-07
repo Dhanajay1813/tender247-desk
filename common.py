@@ -60,6 +60,13 @@ def has_word(text, words) -> bool:
     return any(norm(w) and f" {norm(w)} " in t for w in words or [])
 
 
+def matched_words(text, words) -> list[str]:
+    """Your words found in `text`; a word inside a longer found word counts once ("multimeter" in
+    "digital multimeter"). len() of this = the tender's score: more of your words = more likely yours."""
+    found = [w for w in dict.fromkeys(words or []) if has_word(text, [w])]
+    return [w for w in found if not any(o != w and f" {norm(w)} " in f" {norm(o)} " for o in found)]
+
+
 def norm(text) -> str:
     """Lower-case, collapse spaces, drop punctuation - for matching headers and names."""
     return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()

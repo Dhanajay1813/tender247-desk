@@ -18,7 +18,7 @@ from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
 from urllib.parse import quote_plus
 
-from common import ROOT, buyer_type, db, keywords, settings
+from common import ROOT, buyer_type, db, keywords, matched_words, settings
 from dashboard.filters import apply_cards, summary
 
 
@@ -152,12 +152,18 @@ def _shortlist() -> None:
     c1, c2 = st.columns(2)
     show_filed = c1.checkbox("Show filed ones too")
     show_all = c2.checkbox("Ignore filters (show every tender read)")
-    view = df if show_all else hits
+    view = (df if show_all else hits).copy()
     if not show_filed:
         view = view[view["status"] == "to open"]
-    st.dataframe(view[["tender_id", "buyer_type", "card_text", "url", "status"]], hide_index=True,
+    kws = keywords()
+    view["words"] = [", ".join(matched_words(t, kws)) for t in view["card_text"]]
+    view["score"] = [len(matched_words(t, kws)) for t in view["card_text"]]
+    view = view.sort_values("score", ascending=False, kind="stable")
+    st.dataframe(view[["tender_id", "score", "words", "buyer_type", "card_text", "url", "status"]], hide_index=True,
                  use_container_width=True,
                  column_config={"url": st.column_config.LinkColumn("Open", display_text="Open in Chrome"),
+                                "score": st.column_config.NumberColumn("Score", help="How many of your words it has"),
+                                "words": "Your words found",
                                 "buyer_type": "Buyer group",
                                 "card_text": st.column_config.TextColumn("What the list showed", width="large")})
 
@@ -249,7 +255,9 @@ def _runner_step() -> None:
                 "keywords it opens **LIST OF BIDDERS**, copies it and closes it, then scrolls for the next 20. "
                 "Keep **Watch** on: each page is filed here by itself.")
     r = settings().get("runner") or {}
-    st.caption(f"Pace: {r.get('click_gap_seconds', 5)} s before every click, a {r.get('batch_pause_seconds', 120)} s "
+    st.caption(f"Opens bidders only for results with a score of at least **{r.get('min_score', 1)}** (how many of "
+               "your words they contain; change `min_score` in config/settings.yaml). "
+               f"Pace: {r.get('click_gap_seconds', 5)} s before every click, a {r.get('batch_pause_seconds', 120)} s "
                f"rest every {r.get('pages_per_batch', 5)} pages, at most {r.get('max_pages', 25)} pages per run. "
                "It stops by itself on any security check. Uses your Filter board keywords.")
     if not keywords():
@@ -273,6 +281,11 @@ def _runner_step() -> None:
     pick = st.multiselect("States", states, placeholder="All states")
     if pick:
         df = df[df["State"].isin(pick)]
+    kws = keywords()
+    words = {t: matched_words(t, kws) for t in df["Tender"].dropna().unique()}
+    df.insert(3, "Score", df["Tender"].map(lambda t: len(words.get(t, []))))
+    df.insert(4, "Your words", df["Tender"].map(lambda t: ", ".join(words.get(t, []))))
+    df = df.drop(columns=["Keyword"]).sort_values(["State", "Score"], ascending=[True, False], kind="stable")
     st.dataframe(df, hide_index=True, use_container_width=True,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="Open"),
                                 "Value": st.column_config.NumberColumn(format="₹ %d"),

@@ -13,6 +13,11 @@
   const idOf = a => ((a.getAttribute('href') || '').match(RID) || [])[1];
   const norm = s => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const hasWord = (text, words) => (words || []).some(w => norm(w).trim() && norm(text).includes(norm(w)));
+  // Your words found in the text; a word inside a longer found word counts once. Count = the score.
+  const matched = (text, words) => {
+    const found = [...new Set(words || [])].filter(w => hasWord(text, [w]));
+    return found.filter(w => !found.some(o => o !== w && norm(o).includes(norm(w))));
+  };
   const state = { running: false, stop: false };
   let cfg = null;
 
@@ -175,7 +180,8 @@
           seen.add(c.id);
           const info = cardInfo(c);
           items.push(info);
-          if (!hasWord(info.text, cfg.keywords) || hasWord(info.text, cfg.exclude)) continue;
+          info.words = matched(info.text, cfg.keywords);
+          if (info.words.length < (cfg.min_score || 1) || hasWord(info.text, cfg.exclude)) continue;
           matched += 1;
           if (!(await wait(cfg.click_gap_seconds, `Page ${page}: opening bidders of ${c.id}`))) break;
           const got = await readBidders(c);

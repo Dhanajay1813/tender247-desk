@@ -14,7 +14,7 @@ import shutil
 import time
 from pathlib import Path
 
-from common import ROOT, buyer_type, db, filters, has_word, now, path, settings
+from common import ROOT, buyer_type, db, filters, matched_words, now, path, settings
 
 RUN_GLOB = "T247_run_*.json"
 EXTENSION_DIR = ROOT / "extension"
@@ -57,7 +57,7 @@ def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
               "value": card.get("contract_value") or card.get("estimated_value") or None}
     info = {"stream": "results", "iid": iid, "url": card["url"], "fields": fields, "title": card.get("title"),
             "buyer": card.get("buyer"), "site": None}
-    words = [w for w in filters()["keywords"] if has_word(card.get("text"), [w])]
+    words = matched_words(card.get("title") or card.get("text"), filters()["keywords"])
     store_item(con, cfg, "results", auto_category(info, cfg), iid, card["url"], fields, card.get("title"),
                card.get("buyer"), None, _bid_rows(table), [], keyword=", ".join(words) or None, by_state=True)
     folder = con.execute("SELECT folder FROM tenders WHERE tender_id=?", (tid,)).fetchone()["folder"]

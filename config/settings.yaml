@@ -135,3 +135,4 @@ runner:
   batch_pause_seconds: 120         # ... rest this long
   max_pages: 25                    # one run stops after this many pages (20 results each)
   list_wait_seconds: 15            # give up on a bidder list that does not open in this time
+  min_score: 1                     # open bidders only if the result has at least this many of your words
