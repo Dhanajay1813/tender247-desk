@@ -30,12 +30,11 @@ Newest entry on top. Every agent adds an entry before stopping.
       auto-filing while Watch is on (call pickup(AUTO) + importer + parser inside `collect._watch()` when a
       saved tender page appears) so step 5's button is no longer needed.
    b. If list cards hold enough data: file live TENDERS straight from list pages (no opening each).
-4. Company data (Dhananjay, 2026-12-07): on Tender247 it is under **Analytics -> Company Profile**; a "search
-   company" box on the right side finds a company by name and shows its full data/profile. Flow: read bidder names
-   from result pages (`bids`) -> Dhananjay searches each in Company Profile -> saves the page (Ctrl+S) -> app files
-   it into a `companies` table + `data/companies/<Company>/`. NEEDED FIRST: one real saved Company Profile page to
-   see its URL/title (so pickup can recognise it) and which fields it shows. Then build: "Bidders to look up" list
-   in the app (bidders with no company profile yet, copy-name button), pickup + reader for profile pages.
+4. Company data: Company Profile reader is BUILT (see 2026-12-07 log). Next: Dhananjay files his 2 saved pages
+   (Collect -> Step 6 -> "Read saved company pages") and checks "Companies on file". Company Profile has NO
+   contact data (address/GST/phone/website); Dhananjay wants that from Google by company name. Built: a Google
+   "Search" link per company (opens in his Chrome). Not built, needs his choice: (a) contact fields he types into the
+   app after searching, or (b) a paid web-search API (needs a key). Do NOT scrape google.com (blocks robots, captcha).
 5. Read bidders from result documents too: GeM FinancialResult / Participants / Contract PDFs, NIC
    ResultSummary HTML. Test on ~/Documents/dmm/TENDER247 (read-only reference, never commit).
 
@@ -65,9 +64,8 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 - Installed Streamlit is 1.45: `width="stretch"` crashes; use `use_container_width=True`.
 
 ## Questions for Dhananjay
-- Company data: which fields on the Company Profile page matter (see a real saved page first).
+- Company contact data: type it in by hand after a Google search, or pay for a search API?
 - Dealer rules (`config/dealer_rules.yaml`): numbers are placeholders.
-- How Akademika appears in bidder lists (`our_company_names`).
 - Does the Tender247 plan include Excel export of lists, or API / automated access? (would make collection hands-free)
 
 ## Decisions made
@@ -81,9 +79,17 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 
 ## Session log
 
-### 2026-12-07 — Claude Code — company data location
-- **Learned:** company data = Analytics -> Company Profile -> search company (right side). Recorded in Next step 4.
-  No code changed. Waiting for one real saved Company Profile page.
+### 2026-12-07 — Claude Code — Company Profile reader
+- **Learned:** company data = Analytics -> Company Profile -> search company (right side). It holds bid
+  analytics only (no address/GST/contact). Akademika appears as "akademika lab solutions" (set in dealer_rules.yaml).
+- **Did:** `collector/company.py` reads saved Company Profile pages (URL `/auth/analytics/company-profile`,
+  `settings.yaml -> company_profile`): name, 6 summary boxes (count + ₹), state table, top departments, ownership,
+  results list (id -> `R<id>`, stage, dates, winner, place, buyer, contract/estimated value). New tables
+  `companies`, `company_states`, `company_results`; pages moved to `data/companies/<Company>/<date-time>/`.
+  `company_key()` matches 'M/S X Pvt Ltd' with 'x private limited'. `to_look_up()` = bidders + winners not on file,
+  Akademika left out. Watch files company pages too; Collect Step 6 shows Bidders to look up / Companies on file
+  with Google links. Checked on Dhananjay's 2 real pages (anshuman tech, akademika): all fields read. Page shows only
+  5 results until "View More" is clicked; the app warns. 22 tests.
 
 ### 2026-12-05 — Claude Code — Desk: Filter board, auto-sort, first-time guide
 - Collect step 1 = pick Profile Query in Chrome (no keyword typing; board filters locally); link pasting moved to an optional expander.

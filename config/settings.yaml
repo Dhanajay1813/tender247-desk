@@ -108,8 +108,20 @@ paths:
   inbox_dir: "data/_inbox"          # browser downloads land here first
   import_dir: "data/import"         # pages + ZIPs saved by hand: data/import/<Category>/...
   db: "data/tenders.db"
+  companies_dir: "data/companies"   # saved Company Profile pages: data/companies/<Company>/<date-time>/
 
 # The desktop app's "Pick up" button: files YOU saved in your own Chrome (page via Ctrl+S + Download All ZIP).
 pickup:
   downloads_dir: "~/Downloads"     # where your Chrome saves files
   max_age_hours: 12                # only files saved in the last 12 hours are picked up
+
+# Analytics -> Company Profile pages saved with Ctrl+S (read by collector/company.py).
+company_profile:
+  url: "https://www.tender247.com/auth/analytics/company-profile"
+  stats:                           # the summary boxes at the top: box title -> short name
+    Participated Tenders: participated
+    Awarded Tenders: awarded
+    Lost Tenders: lost
+    L1 Bids: l1
+    Financial Bids: financial
+    Technical Bids: technical

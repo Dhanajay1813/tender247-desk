@@ -129,6 +129,30 @@ CREATE TABLE IF NOT EXISTS shortlist (
     list_file  TEXT,
     seen_at    TEXT
 );
+CREATE TABLE IF NOT EXISTS companies (          -- Analytics -> Company Profile pages
+    key        TEXT PRIMARY KEY,                   -- collector.company.company_key(name)
+    name       TEXT,
+    participated_n INTEGER, participated_value REAL,
+    awarded_n      INTEGER, awarded_value      REAL,
+    lost_n         INTEGER, lost_value         REAL,
+    l1_n           INTEGER, l1_value           REAL,
+    financial_n    INTEGER, financial_value    REAL,
+    technical_n    INTEGER, technical_value    REAL,
+    date_from  TEXT, date_to TEXT,                 -- the date range the profile was shown for
+    departments TEXT, ownership TEXT,              -- "; "-joined names
+    results_total INTEGER,                         -- participated results Tender247 says exist
+    folder     TEXT,
+    saved_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS company_states (
+    key TEXT, state TEXT, published INTEGER, participated INTEGER, awarded INTEGER
+);
+CREATE TABLE IF NOT EXISTS company_results (
+    key TEXT, tender_id TEXT, result_id TEXT, stage TEXT, stage_date TEXT, published TEXT, winner TEXT,
+    title TEXT, place TEXT, state TEXT, department TEXT, ownership TEXT,
+    contract_value REAL, estimated_value REAL, url TEXT,
+    PRIMARY KEY (key, tender_id)
+);
 CREATE INDEX IF NOT EXISTS idx_bids_tender ON bids(tender_id);
 CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
 """

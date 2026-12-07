@@ -387,3 +387,72 @@ def test_auto_sort_by_filter_board(tmp_root, monkeypatch):
     assert rows["R555123"][1].endswith("Municipal/Maharashtra/Results/" + rows["R555123"][1].split("/")[-2]
                                        + "/GeM_R555123")
     assert rows["R555124"][0] == importer.NOT_MATCHING        # wrong state: kept, set aside
+
+
+SAVED_COMPANY_PAGE = """<!DOCTYPE html><!-- saved from url=(0094)https://www.tender247.com/auth/analytics/company-profile?datefrom=2025-01-01&dateto=2026-12-31 -->
+<html><body>
+<div class="w-full"><div class="flex"><div class="min-w-0 font-semibold capitalize">Rival Labs Pvt Ltd</div></div></div>
+<div class="w-full min-w-0 rounded-[16px]"><div class="flex"><div class="min-w-0">
+ <h4>Participated Tenders</h4><h5><span>12 Tender</span></h5></div><div><img></div></div>
+ <div class="mt-2"><span>&#8377; 1.50 Cr.</span></div></div>
+<div class="w-full min-w-0 rounded-[16px]"><div class="flex"><div class="min-w-0">
+ <h4>Awarded Tenders</h4><h5><span>3 Tender</span></h5></div><div><img></div></div>
+ <div class="mt-2"><span>&#8377; 45.00 Lakh</span></div></div>
+<table><thead><tr><th>State Name</th><th>Published Tender</th><th>Participated Tender</th><th>Awarded Tender</th></tr></thead>
+<tbody><tr><td>Goa</td><td>40</td><td>2</td><td>1</td></tr></tbody></table>
+<div class="flex h-full rounded-[14px]"><div><h2>Top Departments</h2></div>
+ <span class="max-w-[180px] truncate">indian navy</span></div>
+<button>Participated Tenders (12)</button>
+<div class="w-full min-w-0">
+ <div class="flex"><div class="flex"><span>1</span><span>|</span><span>Result ID : 555001</span><span>|</span>
+  <span><span>Stage:</span> <span>AOC ( 03-10-2026 )</span></span><span>|</span><span>15-09-2026</span></div>
+  <div class="flex shrink-0"><svg></svg>m/s other traders</div></div>
+ <p><a href="https://www.tender247.com/auth/analytics/analytics-result/555001"><span>drone lab supply</span></a></p>
+ <div class="mt-[5px]"><span>Panaji, Goa</span><span>|</span><span>directorate of skill</span><span>|</span><span>State Government</span></div>
+ <div class="mt-[12px]"><div><span>List of Bidders</span><span><svg></svg><span>Contract Value :</span> &#8377; 4.83 Lakh (0.00% Below)</span>
+  <span><span>Estimated Value:</span><span> &#8377; 5.00 Lakh </span></span></div></div>
+</div>
+</body></html>"""
+
+
+def test_company_profile_page_read_and_filed(tmp_root, monkeypatch):
+    from collector import company
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"]["db"] = str(tmp_root / "t.db")
+        s["paths"]["companies_dir"] = str(tmp_root / "companies")
+        s["pickup"]["downloads_dir"] = str(dl)
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)     # common.path() reads it too
+    monkeypatch.setattr(company, "settings", fake_settings)
+    (dl / "Tender 247.html").write_text(SAVED_COMPANY_PAGE, encoding="utf-8")
+    (dl / "Tender 247_files").mkdir()
+    con = common.db()
+    con.execute("INSERT INTO bids(tender_id,bidder) VALUES ('R1','M/S Rival Labs Private Limited'),"
+                "('R1','Akademika Lab Solutions'),('R1','New Comer Enterprises')")
+    con.commit()
+    assert [e["bidder"] for e in company.to_look_up()] == \
+        ["M/S Rival Labs Private Limited", "New Comer Enterprises"]
+
+    [r] = company.process_new()
+    assert (r["name"], r["participated"], r["awarded"], r["results"], r["results_total"]) == \
+        ("Rival Labs Pvt Ltd", 12, 3, 1, 12)
+    assert "View More" in company.summary_line(r)
+    c = con.execute("SELECT * FROM companies").fetchone()
+    assert (c["key"], c["participated_value"], c["awarded_value"], c["date_from"], c["departments"]) == \
+        ("rival labs private limited", 15000000, 4500000, "2025-01-01", "indian navy")
+    res = con.execute("SELECT * FROM company_results").fetchone()
+    assert (res["tender_id"], res["stage"], res["winner"], res["state"], res["department"],
+            res["contract_value"], res["estimated_value"]) == \
+        ("R555001", "AOC", "m/s other traders", "Goa", "directorate of skill", 483000, 500000)
+    assert tuple(con.execute("SELECT state, awarded FROM company_states").fetchone()) == ("Goa", 1)
+    assert not list(dl.iterdir())                                   # page + _files moved, not deleted
+    assert len(list((tmp_root / "companies" / "Rival_Labs_Pvt_Ltd").glob("*/Tender 247_files"))) == 1
+    # Rival is on file now; the winner from its results list is new to look up; Akademika never listed.
+    assert [e["bidder"] for e in company.to_look_up()] == ["New Comer Enterprises", "m/s other traders"]
+    assert company.process_new() == []

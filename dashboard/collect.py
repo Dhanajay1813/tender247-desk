@@ -13,8 +13,11 @@ import pandas as pd
 import streamlit as st
 
 from collector.importer import AUTO, NOT_MATCHING
+from collector import company
 from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
+from urllib.parse import quote_plus
+
 from common import ROOT, buyer_type, db, keywords, settings
 from dashboard.filters import apply_cards, summary
 
@@ -98,6 +101,10 @@ def show() -> None:
     else:
         _just_filed(None)
 
+    # ---- Step 6: look up bidders -------------------------------------------------------
+    st.subheader("Step 6 · Look up bidders")
+    _companies_step()
+
 
 @st.fragment(run_every=3)
 def _watch() -> None:
@@ -113,6 +120,11 @@ def _watch() -> None:
         else:
             notify("Tender247 Desk: page not read", line)
         st.rerun()          # refresh the shortlist
+    for r in company.process_new():
+        line = company.summary_line(r)
+        st.session_state["last_company"] = line
+        notify("Company saved" if r["name"] else "Tender247 Desk: page not read", line)
+        st.toast(line)
     n = st.session_state.get("pages_done", 0)
     st.success(st.session_state.get("last_page", "Watching your Downloads… press Ctrl+S on page 1.")
                + ("" if not n else "  \n**Go to the next page and press Ctrl+S.**"))
@@ -162,3 +174,39 @@ def _just_filed(since: str | None) -> None:
     empty = [c for c in ("buyer", "state", "value") if df[c].isna().any()]
     if empty:
         st.warning("Some fields came out empty: " + ", ".join(empty) + ". Tell Claude which tender, to fix it.")
+
+
+def _companies_step() -> None:
+    """Step 6: bidders to look up on Company Profile, and the companies already on file."""
+    with st.container():
+        st.markdown("On Tender247: **Analytics → Company Profile** → search the name (box on the right) → "
+                    "open it. Click **View More** until all results show, then **Ctrl+S** → "
+                    "*Webpage, Complete* → Save. "
+                    "With **Watch** on it is filed by itself; otherwise click the button below.")
+        c1, c2 = st.columns(2)
+        c1.link_button("Open Company Profile in Chrome", settings()["company_profile"]["url"],
+                       use_container_width=True)
+        if c2.button("Read saved company pages", use_container_width=True):
+            for r in company.process_new() or [{"file": "-", "name": None}]:
+                st.write(company.summary_line(r) if r["file"] != "-" else "No company pages saved in Downloads.")
+        if st.session_state.get("last_company"):
+            st.caption("Last saved: " + st.session_state["last_company"])
+        todo = pd.DataFrame(company.to_look_up())
+        st.markdown(f"**Bidders to look up** ({len(todo)}) - from result pages and saved company profiles. "
+                    "Click a name cell and press Ctrl+C to copy it.")
+        if not todo.empty:
+            todo["google"] = [f"https://www.google.com/search?q={quote_plus(n)}" for n in todo["bidder"]]
+            st.dataframe(todo, hide_index=True, use_container_width=True,
+                         column_config={"seen_in": "Seen in (tenders)",
+                                        "google": st.column_config.LinkColumn("Google", display_text="Search")})
+        con = db()
+        have = pd.read_sql("SELECT name, participated_n AS participated, awarded_n AS awarded, lost_n AS lost, "
+                           "l1_n AS l1, awarded_value, results_total, "
+                           "(SELECT COUNT(*) FROM company_results r WHERE r.key=c.key) AS results_read, saved_at "
+                           "FROM companies c ORDER BY saved_at DESC", con)
+        con.close()
+        st.markdown(f"**Companies on file** ({len(have)})")
+        if not have.empty:
+            have["google"] = [f"https://www.google.com/search?q={quote_plus(n)}" for n in have["name"]]
+            st.dataframe(have, hide_index=True, use_container_width=True,
+                         column_config={"google": st.column_config.LinkColumn("Google", display_text="Search")})

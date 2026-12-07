@@ -3,7 +3,7 @@
 # dashboard can run; they are NOT agreed rules.
 
 our_company_names:          # how Akademika appears in bidder lists, so we are excluded
-  - "TODO"
+  - "akademika lab solutions"   # as Tender247 Company Profile shows it
 
 rules:
   # A bidder gets the first tag whose conditions all hold.
