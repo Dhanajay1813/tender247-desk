@@ -68,6 +68,8 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 - Does the Tender247 plan include Excel export of lists, or API / automated access? (would make collection hands-free)
 
 ## Decisions made
+- 2026-12-07: Bidder phone/address stay manual (typed in Step 6). No Google Places / search API: the main
+  tender tracker matters more. Don't push automating contacts.
 - 2026-12-05: Dhananjay's own words only (no pre-filled keywords/buyers); Filter board; auto-sort by buyer group/state.
 - 2026-12-05: Documents ZIP optional; Ctrl+S page alone is enough.
 - 2026-12-04: Semi-manual collection (save pages by hand); Tender247 API judged too expensive at the time.
