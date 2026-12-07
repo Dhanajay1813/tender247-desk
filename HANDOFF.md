@@ -33,8 +33,8 @@ Newest entry on top. Every agent adds an entry before stopping.
 4. Company data: Company Profile reader is BUILT (see 2026-12-07 log). Next: Dhananjay files his 2 saved pages
    (Collect -> Step 6 -> "Read saved company pages") and checks "Companies on file". Company Profile has NO
    contact data (address/GST/phone/website); Dhananjay wants that from Google by company name. Built: a Google
-   "Search" link per company (opens in his Chrome). Not built, needs his choice: (a) contact fields he types into the
-   app after searching, or (b) a paid web-search API (needs a key). Do NOT scrape google.com (blocks robots, captcha).
+   "Search" link per company (opens in his Chrome). Dhananjay wants ONLY phone number + address (no GST).
+   Built: Phone/Address columns he types into in Step 6 (`company_contacts` table). Do NOT scrape google.com.
 5. Read bidders from result documents too: GeM FinancialResult / Participants / Contract PDFs, NIC
    ResultSummary HTML. Test on ~/Documents/dmm/TENDER247 (read-only reference, never commit).
 
@@ -64,7 +64,6 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 - Installed Streamlit is 1.45: `width="stretch"` crashes; use `use_container_width=True`.
 
 ## Questions for Dhananjay
-- Company contact data: type it in by hand after a Google search, or pay for a search API?
 - Dealer rules (`config/dealer_rules.yaml`): numbers are placeholders.
 - Does the Tender247 plan include Excel export of lists, or API / automated access? (would make collection hands-free)
 
@@ -89,7 +88,10 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
   `company_key()` matches 'M/S X Pvt Ltd' with 'x private limited'. `to_look_up()` = bidders + winners not on file,
   Akademika left out. Watch files company pages too; Collect Step 6 shows Bidders to look up / Companies on file
   with Google links. Checked on Dhananjay's 2 real pages (anshuman tech, akademika): all fields read. Page shows only
-  5 results until "View More" is clicked; the app warns. 22 tests.
+  5 results until "View More" is clicked; the app warns.
+- Contact data: Dhananjay needs only phone + address. Step 6 tables have editable Phone/Address + "Save phone and
+  address" (`company.save_contact()` / `contacts()`, table `company_contacts`, keyed by company_key, so it works for
+  bidders not yet looked up too). 23 tests.
 
 ### 2026-12-05 — Claude Code — Desk: Filter board, auto-sort, first-time guide
 - Collect step 1 = pick Profile Query in Chrome (no keyword typing; board filters locally); link pasting moved to an optional expander.

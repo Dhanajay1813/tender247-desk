@@ -191,14 +191,13 @@ def _companies_step() -> None:
                 st.write(company.summary_line(r) if r["file"] != "-" else "No company pages saved in Downloads.")
         if st.session_state.get("last_company"):
             st.caption("Last saved: " + st.session_state["last_company"])
+        st.caption("Phone and address: search the company on Google (Search link), type them into the table, "
+                   "then click **Save phone and address**.")
         todo = pd.DataFrame(company.to_look_up())
         st.markdown(f"**Bidders to look up** ({len(todo)}) - from result pages and saved company profiles. "
                     "Click a name cell and press Ctrl+C to copy it.")
         if not todo.empty:
-            todo["google"] = [f"https://www.google.com/search?q={quote_plus(n)}" for n in todo["bidder"]]
-            st.dataframe(todo, hide_index=True, use_container_width=True,
-                         column_config={"seen_in": "Seen in (tenders)",
-                                        "google": st.column_config.LinkColumn("Google", display_text="Search")})
+            _contact_editor(todo, "bidder", "todo", {"seen_in": "Seen in (tenders)"})
         con = db()
         have = pd.read_sql("SELECT name, participated_n AS participated, awarded_n AS awarded, lost_n AS lost, "
                            "l1_n AS l1, awarded_value, results_total, "
@@ -207,6 +206,30 @@ def _companies_step() -> None:
         con.close()
         st.markdown(f"**Companies on file** ({len(have)})")
         if not have.empty:
-            have["google"] = [f"https://www.google.com/search?q={quote_plus(n)}" for n in have["name"]]
-            st.dataframe(have, hide_index=True, use_container_width=True,
-                         column_config={"google": st.column_config.LinkColumn("Google", display_text="Search")})
+            _contact_editor(have, "name", "have", {})
+
+
+def _contact_editor(df: pd.DataFrame, name_col: str, key: str, labels: dict) -> None:
+    """A table where only Phone and Address can be typed in, with a Save button."""
+    known = company.contacts()
+    df = df.copy()
+    keys = [company.company_key(n) for n in df[name_col]]
+    df.insert(1, "phone", [known.get(k, {}).get("phone", "") for k in keys])
+    df.insert(2, "address", [known.get(k, {}).get("address", "") for k in keys])
+    df["google"] = [f"https://www.google.com/search?q={quote_plus(n)}" for n in df[name_col]]
+    edited = st.data_editor(
+        df, hide_index=True, use_container_width=True, key=f"contacts_{key}",
+        disabled=[c for c in df.columns if c not in ("phone", "address")],
+        column_config={**labels, "phone": st.column_config.TextColumn("Phone"),
+                       "address": st.column_config.TextColumn("Address", width="large"),
+                       "google": st.column_config.LinkColumn("Google", display_text="Search")})
+    if st.button("Save phone and address", key=f"save_{key}"):
+        n = 0
+        for (_, old), (_, new) in zip(df.iterrows(), edited.iterrows()):
+            if (old["phone"], old["address"]) != (new["phone"] or "", new["address"] or ""):
+                company.save_contact(new[name_col], new["phone"] or "", new["address"] or "")
+                n += 1
+        if n:
+            st.success(f"Saved {n} compan{'y' if n == 1 else 'ies'}.")
+        else:
+            st.info("Nothing changed.")

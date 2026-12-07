@@ -153,6 +153,13 @@ CREATE TABLE IF NOT EXISTS company_results (
     contract_value REAL, estimated_value REAL, url TEXT,
     PRIMARY KEY (key, tender_id)
 );
+CREATE TABLE IF NOT EXISTS company_contacts (   -- typed in by you after a Google search
+    key     TEXT PRIMARY KEY,                       -- collector.company.company_key(name)
+    name    TEXT,
+    phone   TEXT,
+    address TEXT,
+    updated_at TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_bids_tender ON bids(tender_id);
 CREATE INDEX IF NOT EXISTS idx_bids_bidder ON bids(bidder);
 """

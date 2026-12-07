@@ -219,6 +219,27 @@ def to_look_up() -> list[dict]:
                   key=lambda e: (-e["seen_in"], e["bidder"]))
 
 
+def contacts() -> dict[str, dict]:
+    """Phone and address you typed in, by company key."""
+    con = db()
+    rows = con.execute("SELECT key, phone, address FROM company_contacts").fetchall()
+    con.close()
+    return {r["key"]: {"phone": r["phone"] or "", "address": r["address"] or ""} for r in rows}
+
+
+def save_contact(name: str, phone: str, address: str) -> None:
+    """Keep (or update) a company's phone and address. Both empty = forget them."""
+    con = db()
+    key = company_key(name)
+    if not (phone or "").strip() and not (address or "").strip():
+        con.execute("DELETE FROM company_contacts WHERE key=?", (key,))
+    else:
+        con.execute("INSERT OR REPLACE INTO company_contacts(key,name,phone,address,updated_at) VALUES (?,?,?,?,?)",
+                    (key, name, (phone or "").strip(), (address or "").strip(), now()))
+    con.commit()
+    con.close()
+
+
 if __name__ == "__main__":
     for r in process_new():
         print(summary_line(r))

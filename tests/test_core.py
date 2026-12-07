@@ -456,3 +456,11 @@ def test_company_profile_page_read_and_filed(tmp_root, monkeypatch):
     # Rival is on file now; the winner from its results list is new to look up; Akademika never listed.
     assert [e["bidder"] for e in company.to_look_up()] == ["New Comer Enterprises", "m/s other traders"]
     assert company.process_new() == []
+
+
+def test_company_phone_and_address_saved_by_company():
+    from collector import company
+    company.save_contact("M/S Rival Labs Pvt. Ltd.", " 98200 00000 ", "Panaji, Goa")
+    assert company.contacts() == {"rival labs private limited": {"phone": "98200 00000", "address": "Panaji, Goa"}}
+    company.save_contact("Rival Labs Private Limited", "", "")          # same company, both empty = forget
+    assert company.contacts() == {}
