@@ -11,7 +11,7 @@ Newest entry on top. Every agent adds an entry before stopping.
   bidders, shows the Dashboard. Not yet tried on a REAL saved list page or result page.
 - **Live collector** (`collector/run.py`): stops at Tender247's security check (exit 3), last tried 2026-12-05.
 - **Last worked by:** Claude Code
-- **Last updated:** 2026-12-05
+- **Last updated:** 2026-12-07
 
 ## Online dashboard (2026-12-05)
 - `dashboard/online.py` = read-only Dashboard for Streamlit Community Cloud (main file path `dashboard/online.py`).
@@ -30,7 +30,12 @@ Newest entry on top. Every agent adds an entry before stopping.
       auto-filing while Watch is on (call pickup(AUTO) + importer + parser inside `collect._watch()` when a
       saved tender page appears) so step 5's button is no longer needed.
    b. If list cards hold enough data: file live TENDERS straight from list pages (no opening each).
-4. Company data: what a bidder name on a result page links to -> `companies` table + `data/companies/<Company>/`.
+4. Company data (Dhananjay, 2026-12-07): on Tender247 it is under **Analytics -> Company Profile**; a "search
+   company" box on the right side finds a company by name and shows its full data/profile. Flow: read bidder names
+   from result pages (`bids`) -> Dhananjay searches each in Company Profile -> saves the page (Ctrl+S) -> app files
+   it into a `companies` table + `data/companies/<Company>/`. NEEDED FIRST: one real saved Company Profile page to
+   see its URL/title (so pickup can recognise it) and which fields it shows. Then build: "Bidders to look up" list
+   in the app (bidders with no company profile yet, copy-name button), pickup + reader for profile pages.
 5. Read bidders from result documents too: GeM FinancialResult / Participants / Contract PDFs, NIC
    ResultSummary HTML. Test on ~/Documents/dmm/TENDER247 (read-only reference, never commit).
 
@@ -60,7 +65,7 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 - Installed Streamlit is 1.45: `width="stretch"` crashes; use `use_container_width=True`.
 
 ## Questions for Dhananjay
-- Company data: where on Tender247 is it, which fields?
+- Company data: which fields on the Company Profile page matter (see a real saved page first).
 - Dealer rules (`config/dealer_rules.yaml`): numbers are placeholders.
 - How Akademika appears in bidder lists (`our_company_names`).
 - Does the Tender247 plan include Excel export of lists, or API / automated access? (would make collection hands-free)
@@ -75,6 +80,10 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 ---
 
 ## Session log
+
+### 2026-12-07 — Claude Code — company data location
+- **Learned:** company data = Analytics -> Company Profile -> search company (right side). Recorded in Next step 4.
+  No code changed. Waiting for one real saved Company Profile page.
 
 ### 2026-12-05 — Claude Code — Desk: Filter board, auto-sort, first-time guide
 - Collect step 1 = pick Profile Query in Chrome (no keyword typing; board filters locally); link pasting moved to an optional expander.
