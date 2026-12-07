@@ -20,15 +20,23 @@ Newest entry on top. Every agent adds an entry before stopping.
   `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
 
 ## Next step (do this first)
-0. (2026-12-07) Dhananjay installed the Claude in Chrome extension so Claude can READ (only look, never click or
-   browse Tender247 itself) the tab he is on. Session started with `claude --chrome` from ~/tender247-tool.
-   Check it connects, then help him live: his Tender247 searches showed 0 because his saved pages (Tender 2472/2473
-   in Downloads) were on the "Today Tenders" view (6 tenders), with no keyword applied. Tell him: click
-   "Active Tenders" (1.21 K) / "Closed Tenders" first, search "raspberry pi" with Relevant Word, use Filters for
-   date range. Both Tender -> Indian and Result -> Indian start on today only; he wants earlier days too.
-   His Filter board keywords: raspberry pi 5, DSO, multimeter, digital multimeter (suggested: "raspberry pi").
-   He asked: keyword highlight in the shortlist (not built). Also wanted: Analytics -> Result list + one result with
-   "List of Bidders" open (not mapped yet; need a saved page). Run a live feed of Downloads/Filter board/DB/app.log.
+0. (2026-12-07, session 2) LIVE MODE WORKS. Claude reads Tender247 tabs that Dhananjay puts in Claude's Chrome
+   tab group (right-click tab -> Add tab to group). Claude only READS: never clicks, pages or navigates Tender247.
+   "save" = Claude runs `collector/grab_list.js` (javascript tool) on the open list tab: it writes a small
+   `T247_list_<time>.html` into ~/Downloads that `listpage.read_list()` reads unchanged (tested on a real Today
+   page: 6/6 cards, card text holds T247 ID, bid value, EMD, closing date, title, buyer - city, state, portal).
+   Plan agreed with Dhananjay: a Claude session runs once a day with the daily user (zero knowledge);
+   heavy one-time catch-up first, then small daily runs. Start a Monitor live feed (Downloads, DB counts,
+   app.log errors) at session start; re-arm every 30 min while he is active.
+   NEXT: he clicks Active Tenders (not Today), searches "raspberry pi" (Relevant Word), turns on Watch
+   (Collect page), says "save" per page. Check shortlist + board matches. Then same for Results -> Total Results.
+   The test file ~/Downloads/T247_list_20261207T060119.html (Today, 6 cards) is waiting for Watch.
+   Ideas agreed but NOT built: "Copy my keywords" button (paste into Tender247 Profile Query once);
+   "Open Tender247" opens Active Tenders, not Today; a 3-step picture guide on Start here for the daily user;
+   file live TENDERS straight from list cards (card text has enough fields). Ask him whether Tender247
+   has an Export/Excel button on lists (not answered yet).
+   Older notes: his Filter board keywords: raspberry pi 5, DSO, multimeter, digital multimeter. He asked for
+   keyword highlight in the shortlist (not built) and Analytics -> Result list + "List of Bidders" (not mapped).
 1. With Dhananjay: open the app (Desktop icon "Tender247 Desk"), fill the Filter board, turn on Watch, save ONE
    real Profile Query list page (Ctrl+S). Check `collector/listpage.read_list()` finds every card and that the card
    text holds buyer/state/value. Fix card detection if not (test with that page; do not commit it, it is in data/).
@@ -88,6 +96,14 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 ---
 
 ## Session log
+
+### 2026-12-07 — Claude Code — live reading via Claude in Chrome
+- Claude in Chrome connected; Dhananjay moved his Tender247 Tenders + Results tabs into Claude's tab group.
+  Both were on "Today" (6 tenders / 0 results) = why searches looked empty.
+- Explained: app keywords filter SAVED pages locally; they do not search Tender247. Declined again: Claude
+  clicking/paging Tender247 in his account (automation; site blocks robots, charges for automated access).
+- Built `collector/grab_list.js`: Claude saves the open list page into Downloads on "save" (no Ctrl+S).
+  23 tests still pass (no Python changed).
 
 ### 2026-12-07 — Claude Code — Company Profile reader
 - **Learned:** company data = Analytics -> Company Profile -> search company (right side). It holds bid
