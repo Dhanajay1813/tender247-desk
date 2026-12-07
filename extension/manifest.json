@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "T247 Run (Tender247 Desk)",
+  "version": "0.1.0",
+  "description": "On the Tender247 Results list: opens LIST OF BIDDERS for results that match your keywords and saves them for the Tender247 Desk app.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.tender247.com/auth/result*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {"resources": ["runner_config.json"], "matches": ["https://www.tender247.com/*"]}
+  ]
+}

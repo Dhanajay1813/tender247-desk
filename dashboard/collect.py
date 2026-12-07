@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from collector.importer import AUTO, NOT_MATCHING
-from collector import company
+from collector import company, runfile
 from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
 from urllib.parse import quote_plus
@@ -56,6 +56,7 @@ def show() -> None:
         st.session_state.pop("last_page", None)
     if watching:
         _watch()
+    _runner_step()
 
     # ---- Step 3: shortlist ------------------------------------------------------
     st.subheader("Step 3 · Your shortlist")
@@ -120,6 +121,11 @@ def _watch() -> None:
         else:
             notify("Tender247 Desk: page not read", line)
         st.rerun()          # refresh the shortlist
+    for r in runfile.process_new():
+        line = runfile.summary_line(r)
+        st.session_state["last_run"] = line
+        st.toast(line)
+        notify("T247 Run", line)
     for r in company.process_new():
         line = company.summary_line(r)
         st.session_state["last_company"] = line
@@ -233,3 +239,43 @@ def _contact_editor(df: pd.DataFrame, name_col: str, key: str, labels: dict) -> 
             st.success(f"Saved {n} compan{'y' if n == 1 else 'ies'}.")
         else:
             st.info("Nothing changed.")
+
+
+def _runner_step() -> None:
+    """The T247 Run extension: how to install it once, how to use it, and bidders by state."""
+    runfile.write_config()
+    st.markdown("#### Faster for Results: the **T247 Run** button in Chrome")
+    st.markdown("On the Results list press **Start** (box at the bottom right). For every result that matches your "
+                "keywords it opens **LIST OF BIDDERS**, copies it and closes it, then scrolls for the next 20. "
+                "Keep **Watch** on: each page is filed here by itself.")
+    r = settings().get("runner") or {}
+    st.caption(f"Pace: {r.get('click_gap_seconds', 5)} s before every click, a {r.get('batch_pause_seconds', 120)} s "
+               f"rest every {r.get('pages_per_batch', 5)} pages, at most {r.get('max_pages', 25)} pages per run. "
+               "It stops by itself on any security check. Uses your Filter board keywords.")
+    if not keywords():
+        st.warning("Add your keywords on the **Filter board** first: T247 Run only opens bidders of matching results.")
+    with st.expander("Install T247 Run in Chrome (once)"):
+        st.markdown("1. In Chrome open **chrome://extensions** (type it in the address bar).\n"
+                    "2. Turn on **Developer mode** (top right).\n"
+                    "3. Click **Load unpacked** and choose this folder:")
+        st.code(str(runfile.EXTENSION_DIR), language=None)
+        st.markdown("4. Reload the Tender247 Results tab. The **T247 Run** box appears at the bottom right.\n"
+                    "5. The first time, Chrome asks to **download multiple files** from tender247.com: click **Allow**.")
+    if st.session_state.get("last_run"):
+        st.success(st.session_state["last_run"])
+    df = runfile.bidders_by_state()
+    st.markdown(f"#### Bidders by state ({df['Bidder'].nunique() if not df.empty else 0} companies, "
+                f"{df['Result'].nunique() if not df.empty else 0} results)")
+    if df.empty:
+        st.info("Nothing yet. Bidders appear here after a T247 Run (or saved result pages).")
+        return
+    states = sorted(x for x in df["State"].dropna().unique())
+    pick = st.multiselect("States", states, placeholder="All states")
+    if pick:
+        df = df[df["State"].isin(pick)]
+    st.dataframe(df, hide_index=True, use_container_width=True,
+                 column_config={"Link": st.column_config.LinkColumn("Link", display_text="Open"),
+                                "Value": st.column_config.NumberColumn(format="₹ %d"),
+                                "Rate": st.column_config.NumberColumn(format="₹ %d")})
+    st.download_button("Download as Excel (CSV)", df.to_csv(index=False).encode("utf-8"),
+                       "bidders_by_state.csv", "text/csv")

@@ -464,3 +464,55 @@ def test_company_phone_and_address_saved_by_company():
     assert company.contacts() == {"rival labs private limited": {"phone": "98200 00000", "address": "Panaji, Goa"}}
     company.save_contact("Rival Labs Private Limited", "", "")          # same company, both empty = forget
     assert company.contacts() == {}
+
+
+RUN_PAGE = {
+    "kind": "t247_run", "page": 1, "list_url": "https://www.tender247.com/auth/result",
+    "cards": [
+        {"result_id": "900001", "url": "https://www.tender247.com/auth/result/900001/ABC?tesd=06-03-2025",
+         "title": "Supply Of Digital Multimeter", "stage": "AOC ( 18-11-2025 )", "published": "06-03-2025",
+         "winner": "Alpha Traders", "place": "Gurgaon, Haryana", "buyer": "Test Department",
+         "contract_value": "₹ 2.75 K", "estimated_value": "",
+         "text": "Result ID : 900001 | Alpha Traders | Supply Of Digital Multimeter | Gurgaon, Haryana"},
+        {"result_id": "900002", "url": "https://www.tender247.com/auth/result/900002/DEF?tesd=01-02-2025",
+         "title": "Laying Of Fiber Cable", "place": "Patna, Bihar", "buyer": "Other Dept",
+         "text": "Result ID : 900002 | Laying Of Fiber Cable | Patna, Bihar"},
+    ],
+    "bidders": {"900001": {"head": ["COMPANY NAME", "TECHNICAL", "FINANCIAL", "AOC", "RATES", "RANK"],
+                           "rows": [{"COMPANY NAME": "Alpha Traders", "RATES": "₹ 2.75 K", "RANK": "L1"},
+                                    {"COMPANY NAME": "Beta Instruments", "RATES": "₹ 3.00 K", "RANK": "L2"}]}},
+}
+
+
+def test_t247_run_page_files_bidders_by_state(tmp_root, monkeypatch):
+    import json
+    from collector import listpage, runfile
+    real = common.settings
+    dl = tmp_root / "Downloads"
+    dl.mkdir()
+
+    def fake_settings():
+        s = real()
+        s["paths"].update(db=str(tmp_root / "t.db"), tenders_dir=str(tmp_root / "tenders"),
+                          import_dir=str(tmp_root / "import"))
+        s["pickup"] = {"downloads_dir": str(dl), "max_age_hours": 12}
+        return s
+
+    monkeypatch.setattr(common, "settings", fake_settings)
+    monkeypatch.setattr(runfile, "settings", fake_settings)
+    monkeypatch.setattr(runfile, "path", common.path)
+    monkeypatch.setattr(listpage, "settings", fake_settings)
+    _board(keywords=["multimeter"])
+    cfg = json.loads(runfile.write_config(tmp_root).read_text())
+    assert cfg["keywords"] == ["multimeter"] and cfg["click_gap_seconds"] >= 1 and cfg["stop_signals"]
+    (dl / "T247_run_20261207T100000_p1.json").write_text(json.dumps(RUN_PAGE), encoding="utf-8")
+    [r] = runfile.process_new()
+    assert (r["cards"], r["lists"], r["new"], len(r["filed"])) == (2, 1, 2, 1)
+    df = runfile.bidders_by_state()
+    assert list(df["Bidder"]) == ["Alpha Traders", "Beta Instruments"]
+    assert set(df["State"]) == {"Haryana"} and list(df["Won"]) == ["Won", ""]
+    assert df["Tender"].iloc[0] == "Supply Of Digital Multimeter" and df["Rate"].iloc[1] == 3000
+    assert list(dl.iterdir()) == []                      # moved away, read once
+    (dl / "T247_run_20261207T100500_p1.json").write_text(json.dumps(RUN_PAGE), encoding="utf-8")
+    [again] = runfile.process_new()
+    assert (again["new"], again["filed"]) == (0, [])     # same page again: nothing doubled

@@ -1,0 +1,125 @@
+"""Files what the "T247 Run" Chrome extension saves, and shows bidders by state.
+
+You press Start on the Tender247 Results list; the extension (extension/ folder) saves one
+T247_run_<time>_p<N>.json per page into Downloads: every result card on that page, plus the
+LIST OF BIDDERS table of each result that matched your keywords. The Desk app's Watch calls
+process_new(): every card goes to the shortlist, every matched result with bidders is filed as a
+result (sorted by your Filter board, bidders read into the database). The extension's settings file
+(runner_config.json: your keywords + pacing from settings.yaml) is written by write_config().
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+from common import ROOT, buyer_type, db, filters, has_word, now, path, settings
+
+RUN_GLOB = "T247_run_*.json"
+EXTENSION_DIR = ROOT / "extension"
+
+
+def write_config(folder: Path | None = None) -> Path:
+    """Write the extension's settings: your Filter board keywords and the pacing in settings.yaml -> runner."""
+    s = settings()
+    f = filters()
+    cfg = {**(s.get("runner") or {}), "keywords": [str(w) for w in f["keywords"] if str(w).strip()],
+           "exclude": [str(w) for w in f["exclude"] if str(w).strip()],
+           "stop_signals": (s.get("collector") or {}).get("stop_signals") or []}
+    out = (folder or EXTENSION_DIR) / "runner_config.json"
+    out.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+    return out
+
+
+def _downloads() -> tuple[Path, float]:
+    p = settings().get("pickup") or {}
+    return (Path(p.get("downloads_dir", "~/Downloads")).expanduser(),
+            time.time() - float(p.get("max_age_hours", 12)) * 3600)
+
+
+def _bid_rows(table: dict) -> list[list[str]]:
+    """The bidder table as rows (header first), the same shape a result page's table is saved in."""
+    head = [h for h in table.get("head") or [] if h]
+    return [head] + [[str(r.get(h, "")) for h in head] for r in table.get("rows") or []] if head else []
+
+
+def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
+    """File one matched result with its bidders. None if it is already in the database."""
+    from collector.importer import auto_category
+    from collector.run import store_item
+    from parser.run import parse_tender
+    iid = str(card["result_id"])
+    tid = cfg["tender247"]["streams"]["results"]["id_prefix"] + iid
+    if con.execute("SELECT 1 FROM tenders WHERE tender_id=?", (tid,)).fetchone():
+        return None
+    fields = {"state": card.get("place") or None, "stage": card.get("stage") or None,
+              "value": card.get("contract_value") or card.get("estimated_value") or None}
+    info = {"stream": "results", "iid": iid, "url": card["url"], "fields": fields, "title": card.get("title"),
+            "buyer": card.get("buyer"), "site": None}
+    words = [w for w in filters()["keywords"] if has_word(card.get("text"), [w])]
+    store_item(con, cfg, "results", auto_category(info, cfg), iid, card["url"], fields, card.get("title"),
+               card.get("buyer"), None, _bid_rows(table), [], keyword=", ".join(words) or None, by_state=True)
+    folder = con.execute("SELECT folder FROM tenders WHERE tender_id=?", (tid,)).fetchone()["folder"]
+    n = parse_tender(con, tid, ROOT / folder)
+    con.commit()
+    return f"{tid}: {n} bidders"
+
+
+def process_new(downloads: Path | None = None) -> list[dict]:
+    """File every page the extension saved in Downloads; move each file to data/import/_runs/."""
+    dl, cutoff = _downloads()
+    dl = downloads or dl
+    done = path("import_dir") / "_runs"
+    done.mkdir(parents=True, exist_ok=True)
+    cfg = settings()
+    out = []
+    files = sorted((f for f in dl.glob(RUN_GLOB) if f.stat().st_mtime >= cutoff), key=lambda f: f.stat().st_mtime)
+    for f in files:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue                                   # still being written: next round
+        con = db()
+        new = 0
+        filed: list[str] = []
+        for card in data.get("cards") or []:
+            tid = "R" + str(card.get("result_id"))
+            if not con.execute("SELECT 1 FROM shortlist WHERE tender_id=?", (tid,)).fetchone():
+                con.execute("INSERT INTO shortlist(tender_id,stream,url,card_text,buyer_type,list_file,seen_at) "
+                            "VALUES (?,?,?,?,?,?,?)", (tid, "results", card.get("url"), card.get("text", "")[:1000],
+                                                       buyer_type(card.get("buyer"), card.get("title")), f.name,
+                                                       now()))
+                new += 1
+            table = (data.get("bidders") or {}).get(str(card.get("result_id")))
+            if table:
+                line = _file_result(con, cfg, card, table)
+                if line:
+                    filed.append(line)
+        con.commit()
+        con.close()
+        shutil.move(str(f), done / f.name)
+        out.append({"file": f.name, "page": data.get("page"), "cards": len(data.get("cards") or []),
+                    "lists": len(data.get("bidders") or {}), "new": new, "filed": filed})
+    return out
+
+
+def summary_line(r: dict) -> str:
+    return (f"T247 Run page {r['page']}: {r['cards']} results read, {r['lists']} bidder lists, "
+            f"{len(r['filed'])} newly filed.")
+
+
+def bidders_by_state(con=None):
+    """One row per bidder per result: state, bidder, tender name, result, buyer, value, their rate, rank, won."""
+    import pandas as pd
+    own = con is None
+    con = con or db()
+    df = pd.read_sql(
+        "SELECT t.state AS State, b.bidder AS Bidder, t.title AS Tender, t.tender_id AS Result, t.buyer AS Buyer, "
+        "t.value AS Value, b.price AS Rate, b.rank AS Rank, CASE WHEN b.is_winner=1 THEN 'Won' ELSE '' END AS Won, "
+        "t.keyword AS Keyword, t.stage AS Stage, t.url AS Link "
+        "FROM bids b JOIN tenders t ON t.tender_id=b.tender_id WHERE t.stream='results' "
+        "ORDER BY t.state, b.bidder, t.tender_id", con)
+    if own:
+        con.close()
+    return df

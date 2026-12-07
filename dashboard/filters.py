@@ -97,6 +97,8 @@ def board() -> None:
                       "value_min": vmin, "value_max": vmax,
                       "closing_from": dfrom.isoformat() if dfrom else None,
                       "closing_to": dto.isoformat() if dto else None})
+        from collector.runfile import write_config
+        write_config()                          # the T247 Run extension uses the same keywords
         st.success("Saved. The Shortlist and Dashboard now use these filters.")
     if c2.button("Clear all", use_container_width=True):
         save_filters({})

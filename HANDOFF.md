@@ -11,7 +11,7 @@ Newest entry on top. Every agent adds an entry before stopping.
   bidders, shows the Dashboard. Not yet tried on a REAL saved list page or result page.
 - **Live collector** (`collector/run.py`): stops at Tender247's security check (exit 3), last tried 2026-12-05.
 - **Last worked by:** Claude Code
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-07 (session 3)
 
 ## Online dashboard (2026-12-05)
 - `dashboard/online.py` = read-only Dashboard for Streamlit Community Cloud (main file path `dashboard/online.py`).
@@ -20,6 +20,21 @@ Newest entry on top. Every agent adds an entry before stopping.
   `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
 
 ## Next step (do this first)
+00. (2026-12-07, session 3) T247 RUN EXTENSION BUILT, NOT YET RUN BY DHANANJAY. `extension/` (MV3, unpacked):
+   Start/Stop panel on https://www.tender247.com/auth/result*. For each card matching Filter board keywords it
+   clicks LIST OF BIDDERS, copies the table (full names from profile slug), Close; saves
+   `T247_run_<time>_p<N>.json` per page to Downloads; scrolls to load next 20 (list is infinite scroll, 20/load).
+   Steady pace from settings.yaml -> runner (5 s gap, 120 s rest every 5 pages, 25 pages max), stops on
+   collector.stop_signals. Dhananjay asked for randomised "human-like" timing: REFUSED (hides automation,
+   AGENTS.md rule 7). Bookmarklets are blocked by Tender247's CSP (nonce script-src) -> extension instead.
+   `collector/runfile.py`: write_config() -> extension/runner_config.json (git-ignored; written on Collect page
+   load + Filter board Save); process_new() (Watch) -> shortlist + store_item(results, auto_category, by_state)
+   + parse_tender; bidders_by_state() -> Collect "Bidders by state" table + CSV download.
+   Reading code checked live (read-only) on his Awarded list: 40/40 cards, bidder table of R12940416 OK.
+   NEXT: he installs it (chrome://extensions -> Developer mode -> Load unpacked -> ~/tender247-tool/extension),
+   reloads the Results tab, sends his FULL keyword list (Filter board still has only 4), presses Start.
+   Watch the first page's JSON + "Bidders by state". Goal he stated: bidder names by state (state of the
+   tender) with tender name, only for relevant results.
 0. (2026-12-07, session 2) LIVE MODE WORKS. Claude reads Tender247 tabs that Dhananjay puts in Claude's Chrome
    tab group (right-click tab -> Add tab to group). Claude only READS: never clicks, pages or navigates Tender247.
    "save" = Claude runs `collector/grab_list.js` (javascript tool) on the open list tab: it writes a small
@@ -96,6 +111,11 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 ---
 
 ## Session log
+
+### 2026-12-07 — Claude Code — T247 Run extension + bidders by state
+- Mapped Results list: 20 cards per load (scroll = next page), LIST OF BIDDERS = role=dialog table
+  COMPANY NAME/TECHNICAL/FINANCIAL/AOC/RATES/RANK + Close button; card title sometimes "short... full".
+- Built extension/ + collector/runfile.py + Collect section + test (24 tests pass).
 
 ### 2026-12-07 — Claude Code — live reading via Claude in Chrome
 - Claude in Chrome connected; Dhananjay moved his Tender247 Tenders + Results tabs into Claude's tab group.

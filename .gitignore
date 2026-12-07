@@ -2,3 +2,4 @@ config/.env
 data/
 __pycache__/
 config/filters.yaml
+extension/runner_config.json

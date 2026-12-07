@@ -125,3 +125,13 @@ company_profile:
     L1 Bids: l1
     Financial Bids: financial
     Technical Bids: technical
+
+# "T247 Run" Chrome extension (extension/ folder): on the Results list it opens LIST OF BIDDERS for every
+# result that matches your Filter board keywords, saves page + bidders to Downloads, scrolls for the next 20.
+# Steady pace on purpose (no random timing, nothing that hides it). It stops on any stop_signals text.
+runner:
+  click_gap_seconds: 5             # wait before every click (LIST OF BIDDERS, scroll for more)
+  pages_per_batch: 5               # after this many pages ...
+  batch_pause_seconds: 120         # ... rest this long
+  max_pages: 25                    # one run stops after this many pages (20 results each)
+  list_wait_seconds: 15            # give up on a bidder list that does not open in this time
