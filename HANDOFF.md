@@ -20,6 +20,15 @@ Newest entry on top. Every agent adds an entry before stopping.
   `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
 
 ## Next step (do this first)
+0. (2026-12-07) Dhananjay installed the Claude in Chrome extension so Claude can READ (only look, never click or
+   browse Tender247 itself) the tab he is on. Session started with `claude --chrome` from ~/tender247-tool.
+   Check it connects, then help him live: his Tender247 searches showed 0 because his saved pages (Tender 2472/2473
+   in Downloads) were on the "Today Tenders" view (6 tenders), with no keyword applied. Tell him: click
+   "Active Tenders" (1.21 K) / "Closed Tenders" first, search "raspberry pi" with Relevant Word, use Filters for
+   date range. Both Tender -> Indian and Result -> Indian start on today only; he wants earlier days too.
+   His Filter board keywords: raspberry pi 5, DSO, multimeter, digital multimeter (suggested: "raspberry pi").
+   He asked: keyword highlight in the shortlist (not built). Also wanted: Analytics -> Result list + one result with
+   "List of Bidders" open (not mapped yet; need a saved page). Run a live feed of Downloads/Filter board/DB/app.log.
 1. With Dhananjay: open the app (Desktop icon "Tender247 Desk"), fill the Filter board, turn on Watch, save ONE
    real Profile Query list page (Ctrl+S). Check `collector/listpage.read_list()` finds every card and that the card
    text holds buyer/state/value. Fix card detection if not (test with that page; do not commit it, it is in data/).
