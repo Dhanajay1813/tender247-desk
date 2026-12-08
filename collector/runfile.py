@@ -10,6 +10,7 @@ result (sorted by your Filter board, bidders read into the database). The extens
 from __future__ import annotations
 
 import json
+from urllib.parse import unquote
 import shutil
 import time
 from pathlib import Path
@@ -53,7 +54,7 @@ def _downloads() -> tuple[Path, float]:
 def _bid_rows(table: dict) -> list[list[str]]:
     """The bidder table as rows (header first), the same shape a result page's table is saved in."""
     head = [h for h in table.get("head") or [] if h]
-    return [head] + [[str(r.get(h, "")) for h in head] for r in table.get("rows") or []] if head else []
+    return [head] + [[unquote(str(r.get(h, ""))) for h in head] for r in table.get("rows") or []] if head else []
 
 
 def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
@@ -76,6 +77,15 @@ def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
     n = parse_tender(con, tid, ROOT / folder)
     con.commit()
     return f"{tid}: {n} bidders"
+
+
+def _passes(card: dict) -> bool:
+    """True if a result card passes your Filter board (the extension checks too; this is the safety net)."""
+    import pandas as pd
+    from dashboard.filters import apply_cards
+    text = card.get("text") or f"{card.get('title') or ''} {card.get('buyer') or ''}"
+    df = pd.DataFrame([{"card_text": text, "stream": "results", "buyer_type": buyer_type(card.get("buyer"), text)}])
+    return not apply_cards(df).empty
 
 
 def process_new(downloads: Path | None = None) -> list[dict]:
@@ -104,7 +114,7 @@ def process_new(downloads: Path | None = None) -> list[dict]:
                                                        now()))
                 new += 1
             table = (data.get("bidders") or {}).get(str(card.get("result_id")))
-            if table:
+            if table and _passes(card):
                 line = _file_result(con, cfg, card, table)
                 if line:
                     filed.append(line)

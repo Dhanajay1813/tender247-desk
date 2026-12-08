@@ -116,7 +116,8 @@
   // Full company name from its profile link when the table cuts it short ("Shree Radhey Krishan Enterpris...").
   const fullName = (text, href) => {
     if (!/\.\.\.$/.test(text) || !href) return text;
-    const slug = href.split('/').filter(Boolean).pop() || '';
+    let slug = href.split('/').filter(Boolean).pop() || '';
+    try { slug = decodeURIComponent(slug); } catch (e) { /* keep as is */ }
     return slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || text;
   };
 

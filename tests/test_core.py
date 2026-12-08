@@ -657,3 +657,12 @@ def test_runner_config_buyer_words_only_when_switched_on(tmp_path):
     assert json.loads(write_config(tmp_path).read_text())["buyer_words"] == []
     _board(keywords=["IoT"], buyer_groups={"Education": ["university", "ITI"]}, only_buyer_groups=True)
     assert json.loads(write_config(tmp_path).read_text())["buyer_words"] == ["university", "ITI"]
+
+
+def test_run_card_failing_board_is_not_filed(tmp_path, monkeypatch):
+    from collector import runfile
+    _board(keywords=["microcontroller"], buyer_groups={"Education": ["university"]}, only_buyer_groups=True)
+    assert runfile._passes({"text": "Micro Controller spare part South Central Railway", "buyer": "Railway"}) is False
+    assert runfile._passes({"text": "Microcontroller trainer kit Anna University", "buyer": "Anna University"})
+    rows = runfile._bid_rows({"head": ["COMPANY NAME"], "rows": [{"COMPANY NAME": "M%2Fs Agromach"}]})
+    assert rows[1] == ["M/s Agromach"]

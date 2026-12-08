@@ -5,6 +5,7 @@ Everything starts empty = no limits. Nothing here is pre-filled by the tool.
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
 import pandas as pd
@@ -19,6 +20,7 @@ STATES = [
     "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh",
     "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry",
 ]
+WORDS = "Words (separated by ;)"
 PARTS = {"tenders": "Tenders (new / live)", "results": "Results (bidders, winners)"}
 
 
@@ -52,11 +54,12 @@ def board() -> None:
 
     with st.container(border=True):
         st.markdown("#### Buyers (your own groups)")
-        st.caption("Make groups of buyers you want, with the words that identify them in the buyer name. "
-                   "Example: group *Colleges* with words *college, university*. Add rows with the + below the table.")
-        groups = pd.DataFrame([{"Group": g, "Words (comma separated)": ", ".join(ws)}
+        st.caption("Make groups of buyers you want, with the words that identify them in the buyer name, "
+                   "separated by **;** (a name may contain commas). Example: group *Colleges* with words "
+                   "*college; university*. Add rows with the + below the table.")
+        groups = pd.DataFrame([{"Group": g, WORDS: "; ".join(ws)}
                                for g, ws in (f["buyer_groups"] or {}).items()]
-                              or [], columns=["Group", "Words (comma separated)"])
+                              or [], columns=["Group", WORDS])
         edited = st.data_editor(groups, num_rows="dynamic", use_container_width=True, hide_index=True,
                                 key="groups_editor")
         only = st.toggle("Show only tenders from my buyer groups", value=bool(f["only_buyer_groups"]))
@@ -96,7 +99,7 @@ def board() -> None:
         bg = {}
         for _, row in edited.iterrows():
             name = str(row.get("Group") or "").strip()
-            words = _lines(str(row.get("Words (comma separated)") or ""))
+            words = [w.strip() for w in re.split(r"[;\n]", str(row.get(WORDS) or "")) if w.strip()]
             if name and words:
                 bg[name] = words
         save_filters({"keywords": _lines(kw), "exclude": _lines(ex), "buyer_groups": bg,
