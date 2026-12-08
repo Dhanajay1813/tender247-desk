@@ -194,7 +194,8 @@
           items.push(info);
           info.words = matched(info.text, cfg.keywords);
           if (info.words.length < (cfg.min_score || 1) || hasWord(info.text, cfg.exclude)) continue;
-          if ((cfg.buyer_words || []).length && !hasWord(info.text, cfg.buyer_words)) continue;   // only your buyers
+          // only your buyers: the buyer's name decides (as in the Desk app), the whole card only if no buyer is shown
+          if ((cfg.buyer_words || []).length && !hasWord(info.buyer || info.text, cfg.buyer_words)) continue;
           if ((cfg.done_ids || []).includes(String(c.id))) continue;   // already filed in the Desk app
           hits += 1;
           if (!(await wait(cfg.click_gap_seconds, `Page ${page}: opening bidders of ${c.id}`))) break;
