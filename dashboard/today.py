@@ -170,9 +170,14 @@ def _missing_bidders() -> None:
     """Results filed without a real bidder list, with what to do."""
     from collector.runfile import INCOMPLETE_SQL
     con = db()
-    df = pd.read_sql(f"SELECT tender_id, title AS Tender, state AS State, stage AS Stage, url AS Link FROM tenders "
-                     f"WHERE tender_id IN ({INCOMPLETE_SQL}) ORDER BY fetched_at DESC", con)
+    df = pd.read_sql(f"SELECT * FROM tenders WHERE tender_id IN ({INCOMPLETE_SQL}) ORDER BY fetched_at DESC", con)
     con.close()
+    if not df.empty:                      # only results your Filter board still shows
+        from dashboard.filters import apply_tenders
+        groups = filters()["buyer_groups"] or {}
+        df["buyer_type"] = [buyer_type(b, t, groups) for b, t in zip(df["buyer"], df["title"])]
+        df = apply_tenders(df)[["tender_id", "title", "state", "stage", "url"]] \
+            .rename(columns={"title": "Tender", "state": "State", "stage": "Stage", "url": "Link"})
     if df.empty:
         return
     with st.expander(f"📋 Results missing bidders ({len(df)})"):
