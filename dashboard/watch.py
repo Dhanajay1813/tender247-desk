@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import fcntl
 import shlex
 import subprocess
 import sys
@@ -36,6 +37,28 @@ def sidebar() -> None:
 
 @st.fragment(run_every=3)
 def _watch() -> None:
+    lock = open(path("db").parent / ".watch.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # another app window is filing right now: skip this turn
+    except BlockingIOError:
+        lock.close()
+        st.caption("🟢 Watching (another app window is filing)…")
+        return
+    try:
+        _work()
+    except FileNotFoundError:
+        pass                                            # a file moved away meanwhile: it is picked up next turn
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+    msg = st.session_state.get("last_page") or st.session_state.get("last_run") or "Watching your Downloads…"
+    st.caption("🟢 " + msg)
+    if st.session_state.get("last_filed"):
+        st.caption("📁 " + st.session_state["last_filed"])
+
+
+def _work() -> None:
+    """One round of Watch: list pages, T247 Run pages, company pages, then saved tender pages."""
     for r in process_new():
         st.session_state["pages_done"] = st.session_state.get("pages_done", 0) + 1
         n = st.session_state["pages_done"]
@@ -57,10 +80,6 @@ def _watch() -> None:
         notify("Company saved" if r["name"] else "Tender247 Desk: page not read", line)
         st.toast(line)
     _auto_file()
-    msg = st.session_state.get("last_page") or st.session_state.get("last_run") or "Watching your Downloads…"
-    st.caption("🟢 " + msg)
-    if st.session_state.get("last_filed"):
-        st.caption("📁 " + st.session_state["last_filed"])
 
 
 def _auto_file() -> None:
