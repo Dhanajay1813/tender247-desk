@@ -220,7 +220,8 @@
           } else if (newPages % cfg.pages_per_batch === 0
               && !(await wait(cfg.batch_pause_seconds, `Rest after ${newPages} new pages`))) break;
         }
-        if (!(await wait(cfg.click_gap_seconds, 'Loading the next 20'))) break;
+        const gap = isKnown && !Object.keys(bidders).length ? (cfg.known_page_gap_seconds || 2) : cfg.click_gap_seconds;
+        if (!(await wait(gap, isKnown ? 'Skipping pages read before' : 'Loading the next 20'))) break;
         window.scrollTo(0, document.documentElement.scrollHeight);
         for (let i = 0; i < 40 && !cards().some(c => !seen.has(c.id)); i++) {
           if (!(await wait(0.5))) break;
