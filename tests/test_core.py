@@ -523,3 +523,46 @@ def test_score_counts_each_of_your_words_once():
     text = "Supply of Digital Multimeter, microprocessor trainer kit and fiber-optic trainer"
     assert common.matched_words(text, kws) == ["digital multimeter", "Microprocessor", "Fiber Optic"]
     assert common.matched_words("Laying of OFC cable", kws) == []
+
+
+def _pdf(tmp_path, name, lines):
+    import fitz
+    doc = fitz.open()
+    page = doc.new_page()
+    for i, ln in enumerate(lines):
+        page.insert_text((40, 40 + 14 * i), ln, fontsize=9)
+    f = tmp_path / name
+    doc.save(f)
+    return f
+
+
+def test_gem_result_pdfs_give_bidders(tmp_path):
+    from parser.gem_pdf import read_pdf
+    from parser.run import parse_tender
+    _pdf(tmp_path, "fin.pdf", ["List of Sellers Qualified Financially", "S.No.", "Seller Name", "Offered Item",
+                               "Total Price", "Rank", "1", "ALPHA LABS PRIVATE", "LIMITED(MSE,MII)",
+                               "Item Categories : IoT Trainer Kit", "` 1298365.00", "L1", "2", "BETA TECH",
+                               "Item Categories : IoT Trainer Kit", "`", "1397710.00", "L2"])
+    _pdf(tmp_path, "part.pdf", ["List of Sellers Participated", "S.No.", "Seller Name", "Offered Item",
+                                "Participated On", "EMD Status", "Status", "1", "ALPHA LABS PRIVATE LIMITED",
+                                "Make : X", "29-01-2025", "Offline upload Qualified", "2", "BETA TECH", "Make : Y",
+                                "29-01-2025", "MII", "Qualified", "3", "GAMMA CORP", "-", "28-01-2025", "MSE",
+                                "Disqualified"])
+    fin = read_pdf(tmp_path / "fin.pdf")
+    assert [(r["bidder"], r["price"], r["rank"]) for r in fin] == [("ALPHA LABS PRIVATE LIMITED", 1298365.0, 1),
+                                                                   ("BETA TECH", 1397710.0, 2)]
+    assert [r["status"] for r in read_pdf(tmp_path / "part.pdf")] == ["Qualified", "Qualified", "Disqualified"]
+    con = common.db()
+    assert parse_tender(con, "R1", tmp_path) == 3
+    rows = con.execute("SELECT bidder, is_winner, status FROM bids ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [("ALPHA LABS PRIVATE LIMITED", 1, "Qualified"),
+                                        ("BETA TECH", 0, "Qualified"), ("GAMMA CORP", 0, "Disqualified")]
+
+
+def test_bid_sheet_wins_over_pdfs(tmp_path):
+    from parser.run import parse_tender
+    _pdf(tmp_path, "part.pdf", ["List of Sellers Participated", "S.No.", "Seller Name", "Status", "1", "OTHER CO",
+                                "Make : X", "Qualified"])
+    (tmp_path / "X_Bidders.csv").write_text("Company Name,Rates,Rank\nAlpha Drones,₹ 2.75 Lakh,L1\n")
+    con = common.db()
+    assert parse_tender(con, "R2", tmp_path) == 1

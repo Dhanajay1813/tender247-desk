@@ -1,4 +1,5 @@
 """Read bid sheets (Excel/CSV, incl. the *_Bidders.csv saved from result pages) for every tender not yet parsed.
+If a tender has no bid sheet, its GeM result PDFs (financial result / participants) are read instead.
 
     python -m parser.run          # only new tenders
     python -m parser.run --all    # re-read everything
@@ -10,29 +11,41 @@ from pathlib import Path
 
 from common import ROOT, db, now
 from parser.excel import extract_bids
+from parser.gem_pdf import merge, read_pdf
 
 SHEET_EXT = {".xlsx", ".xlsm", ".xls", ".csv"}
 
 
 def parse_tender(con, tender_id: str, folder: Path) -> int:
     con.execute("DELETE FROM bids WHERE tender_id=?", (tender_id,))
-    count = 0
-    for f in sorted(folder.iterdir()) if folder.exists() else []:
+    files = sorted(folder.iterdir()) if folder.exists() else []
+    rows: list[dict] = []
+    for f in files:
         if f.suffix.lower() not in SHEET_EXT:
             continue
         try:
-            bids = extract_bids(f)
+            rows += extract_bids(f)
         except Exception as e:  # one bad file must not stop the run
             print(f"  ! could not read {f.name}: {e}")
-            continue
-        for b in bids:
-            con.execute(
-                "INSERT INTO bids(tender_id,bidder,price,rank,status,is_winner,source_file) VALUES (?,?,?,?,?,?,?)",
-                (tender_id, b["bidder"], b["price"], b["rank"], b["status"], b["is_winner"], b["source_file"]),
-            )
-        count += len(bids)
+    if not rows:
+        rows = _from_pdfs([f for f in files if f.suffix.lower() == ".pdf"])
+    for b in rows:
+        con.execute(
+            "INSERT INTO bids(tender_id,bidder,price,rank,status,is_winner,source_file) VALUES (?,?,?,?,?,?,?)",
+            (tender_id, b["bidder"], b["price"], b["rank"], b["status"], b["is_winner"], b["source_file"]),
+        )
     con.execute("UPDATE tenders SET parsed_at=? WHERE tender_id=?", (now(), tender_id))
-    return count
+    return len(rows)
+
+
+def _from_pdfs(pdfs: list[Path]) -> list[dict]:
+    """Bidders from GeM result PDFs: prices + ranks from the financial list, statuses from the participants list."""
+    fin: list[dict] = []
+    part: list[dict] = []
+    for f in pdfs:
+        got = read_pdf(f)
+        (fin if any(r["rank"] for r in got) else part).extend(got)
+    return merge(fin, part)
 
 
 def main(all_: bool = False) -> None:
