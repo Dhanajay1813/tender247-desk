@@ -122,6 +122,18 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 
 ## Session log
 
+### 2026-12-08 (later) — Claude Code — first REAL live-tender run
+- Active Tenders = infinite scroll, no pages (20 per load). Dhananjay's Active list = 1.15 K; all 1,147 read
+  (he asked Claude to scroll it: steady 5 s per load via javascript_tool, stops on security check; none seen).
+  grab_list.js saves everything loaded at once. 66 match (education buyers only).
+- Filter board changed at his request: Education buyer group + "only my buyer groups" ON; many leave-out words
+  (embedded parts, dam, CNC, manpower outsourcing, ISBN, journal, security audit, speaker, projector, medical...).
+  He wants ONLY Akademika-relevant, education-buyer tenders (memory: tender247-relevance-strict).
+- Fixed: cards cut at 1000 chars lost the state (common.clip keeps head+tail); T247 Run crash on first match
+  (`matched` counter hid the matcher function); extension now also needs a buyer-group word (buyer_words);
+  two app windows raced on the same file (Watch now takes a lock, data/.watch.lock).
+- NEXT: Results with T247 Run (not yet run). 14 live cards still have no state: check their text.
+
 ### 2026-12-08 — Claude Code — feature push for weekend rollout
 - Dhananjay asked for everything useful except an automatic backup (PC can't handle it yet).
 - GeM result PDFs → bidders (`parser/gem_pdf.py`): checked on all 53 real GeM result PDFs in the reference
