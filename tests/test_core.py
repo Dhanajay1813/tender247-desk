@@ -678,3 +678,13 @@ def test_run_end_marks_list_covered(tmp_path, monkeypatch):
     assert json.loads(runfile.write_config(tmp_path).read_text())["caught_up"] is False
     runfile.process_new(dl)
     assert json.loads(runfile.write_config(tmp_path).read_text())["caught_up"] is True
+
+
+def test_run_card_place_and_winner_fallbacks():
+    from collector import runfile
+    assert runfile._place({"place": "Sangareddi, Telangana"}) == "Sangareddi, Telangana"
+    assert runfile._place({"place": "National Institute Of Technolo...", "title": "Fibre repair at NIT Meghalaya"}) \
+        == "Meghalaya"
+    rows = runfile._winner_rows({"winner": "Megatech Solutions", "contract_value": "₹ 74.93 Lakh"})
+    assert rows == [["COMPANY NAME", "RATES", "RANK"], ["Megatech Solutions", "₹ 74.93 Lakh", "L1"]]
+    assert runfile._winner_rows({"winner": ""}) == []

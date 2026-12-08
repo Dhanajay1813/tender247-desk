@@ -15,7 +15,7 @@ import shutil
 import time
 from pathlib import Path
 
-from common import ROOT, buyer_type, clip, db, filters, matched_words, now, path, settings
+from common import ROOT, buyer_type, clip, db, has_word, filters, matched_words, now, path, settings
 
 RUN_GLOB = "T247_run_*.json"
 EXTENSION_DIR = ROOT / "extension"
@@ -71,6 +71,23 @@ def _bid_rows(table: dict) -> list[list[str]]:
     return [head] + [[unquote(str(r.get(h, ""))) for h in head] for r in table.get("rows") or []] if head else []
 
 
+def _place(card: dict) -> str | None:
+    """'City, State' from the card; if the card shows no state there, the state named in the title/text."""
+    place = (card.get("place") or "").strip()
+    if "," in place and not place.endswith("..."):
+        return place
+    from dashboard.filters import STATES
+    text = f"{card.get('title') or ''} {card.get('text') or ''}"
+    return next((s for s in STATES if has_word(text, [s])), None)
+
+
+def _winner_rows(card: dict) -> list[list[str]]:
+    """When Tender247's bidder list is empty: at least the winner and contract value shown on the card."""
+    if not (card.get("winner") or "").strip():
+        return []
+    return [["COMPANY NAME", "RATES", "RANK"], [card["winner"].strip(), card.get("contract_value") or "", "L1"]]
+
+
 def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
     """File one matched result with its bidders. None if it is already in the database."""
     from collector.importer import auto_category
@@ -80,13 +97,14 @@ def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
     tid = cfg["tender247"]["streams"]["results"]["id_prefix"] + iid
     if con.execute("SELECT 1 FROM tenders WHERE tender_id=?", (tid,)).fetchone():
         return None
-    fields = {"state": card.get("place") or None, "stage": card.get("stage") or None,
+    fields = {"state": _place(card), "stage": card.get("stage") or None,
               "value": card.get("contract_value") or card.get("estimated_value") or None}
     info = {"stream": "results", "iid": iid, "url": card["url"], "fields": fields, "title": card.get("title"),
             "buyer": card.get("buyer"), "site": None}
     words = matched_words(card.get("title") or card.get("text"), filters()["keywords"])
     store_item(con, cfg, "results", auto_category(info, cfg), iid, card["url"], fields, card.get("title"),
-               card.get("buyer"), None, _bid_rows(table), [], keyword=", ".join(words) or None, by_state=True)
+               card.get("buyer"), None, _bid_rows(table) if table.get("rows") else _winner_rows(card), [],
+               keyword=", ".join(words) or None, by_state=True)
     folder = con.execute("SELECT folder FROM tenders WHERE tender_id=?", (tid,)).fetchone()["folder"]
     n = parse_tender(con, tid, ROOT / folder)
     con.commit()
