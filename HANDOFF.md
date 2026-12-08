@@ -122,6 +122,20 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 
 ## Session log
 
+### 2026-12-08 (evening) — Claude Code — first REAL results catch-up
+- Results list (Total Results 3.31 K) read to ~3,160 with T247 Run; stopped there at Dhananjay's wish and
+  marked covered by hand (data/.results_caught_up) -> daily runs stop after 3 already-read pages.
+- 37 results filed (34 pass the board), 109 bidder rows, 83 companies. Many results are "Financial (Refer To
+  Docs.)" = no bidder table on Tender247: bidders only in the documents ZIP (GeM PDF reader handles it).
+- The Tender247 tab reloaded by itself twice with ~2,000-3,000 results loaded (likely Chrome Memory Saver / low RAM).
+  Asked him to keep tender247.com always active. Run recovers by skipping read pages (known_page_gap 1 s).
+- Rests were removed for the test at his request, then PUT BACK (120 s / 5 pages, 300 s / 25 pages).
+- Fixes today: MSME buyer group split at its comma ("Micro" matched "Micro Controller") -> group words now ';';
+  runfile._passes safety net; names %2F decoded; empty bidder list -> winner from card; state from title;
+  extension checks buyer words on the buyer name (reload extension once to pick this up).
+- NEXT: Dashboard check with him (Dealer candidates, Prices, Bidders by state); his competitor names; daily
+  routine test tomorrow (Active Tenders scroll+save, Results Start -> should stop quickly).
+
 ### 2026-12-08 (later) — Claude Code — first REAL live-tender run
 - Active Tenders = infinite scroll, no pages (20 per load). Dhananjay's Active list = 1.15 K; all 1,147 read
   (he asked Claude to scroll it: steady 5 s per load via javascript_tool, stops on security check; none seen).
