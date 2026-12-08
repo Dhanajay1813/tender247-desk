@@ -53,7 +53,7 @@ def read_list(file: Path) -> list[dict]:
         text = " ".join(box.text_content().split())
         stream = "results" if kind == "result" else "tenders"
         url = f"{base}/auth/{'result' if stream == 'results' else 'tender'}/{tid[1:]}/"
-        cards.append({"tender_id": tid, "stream": stream, "url": url, "card_text": text[:1000],
+        cards.append({"tender_id": tid, "stream": stream, "url": url, "card_text": text[:4000],
                       "buyer_type": buyer_type(text)})
     return cards
 
