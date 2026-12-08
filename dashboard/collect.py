@@ -5,6 +5,7 @@ automated access is a paid service). Links here open in your normal Chrome, with
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -14,7 +15,6 @@ import streamlit as st
 
 from collector.importer import AUTO, NOT_MATCHING
 from collector import company, runfile
-from collector.listpage import notify, process_new, summary_line
 from collector.pickup import _cfg, find_new, pickup
 from urllib.parse import quote_plus
 
@@ -47,15 +47,16 @@ def show() -> None:
 
     # ---- Step 2: go through the search pages --------------------------------------
     st.subheader("Step 2 · Go through the search pages")
-    st.markdown("Turn on **Watch**. Then on **each page** of your Profile Query list press **Ctrl+S** "
-                "→ *Webpage, Complete* → Save (to Downloads). A pop-up tells you when to go to the next page.")
-    c1, c2 = st.columns(2)
-    watching = c1.toggle("Watch for saved pages", key="watching")
-    if c2.button("New search (page count back to 1)"):
+    st.markdown("Turn on **Watch Downloads** (top of the left sidebar; it keeps working on every page). Then on "
+                "**each page** of your Profile Query list press **Ctrl+S** → *Webpage, Complete* → Save (to "
+                "Downloads). A pop-up tells you when to go to the next page.")
+    if not st.session_state.get("watch_on"):
+        st.warning("Watch is off: turn on **Watch Downloads** in the sidebar.")
+    if st.button("New search (page count back to 1)"):
         st.session_state["pages_done"] = 0
         st.session_state.pop("last_page", None)
-    if watching:
-        _watch()
+    if st.session_state.get("last_page"):
+        st.success(st.session_state["last_page"] + "  \n**Go to the next page and press Ctrl+S.**")
     _runner_step()
 
     # ---- Step 3: shortlist ------------------------------------------------------
@@ -65,14 +66,16 @@ def show() -> None:
     # ---- Step 4: save the tenders you want ------------------------------------------------
     st.subheader("Step 4 · Save the tenders you want")
     st.markdown("In the shortlist above, click **Open in Chrome**. On the tender's page press **Ctrl+S** → "
-                "*Webpage, Complete* → Save. *Optional:* **Download All Documents** for its PDFs/BOQ.")
+                "*Webpage, Complete* → Save. *Optional:* **Download All Documents** for its PDFs/BOQ (GeM result "
+                "PDFs give bidders, prices and ranks too). With **Watch** on it is filed by itself about a minute "
+                "later.")
     with st.expander("Have a Tender247 link from somewhere else? (optional)"):
         link = st.text_input("Paste it here", placeholder="https://www.tender247.com/auth/result/...")
         if link.strip().startswith("https://www.tender247.com/"):
             st.link_button("Open in Chrome", link.strip())
 
     # ---- Step 5: pick up, filter and sort ------------------------------------------------
-    st.subheader("Step 5 · Pick up, filter and sort")
+    st.subheader("Step 5 · Pick up, filter and sort (only if Watch was off)")
     p = _cfg()
     pages, zips = find_new(p["downloads_dir"], p["max_age_hours"])
     st.write(f"Waiting in **{p['downloads_dir']}**: {len(pages)} saved tender page(s), {len(zips)} ZIP(s) "
@@ -107,35 +110,6 @@ def show() -> None:
     _companies_step()
 
 
-@st.fragment(run_every=3)
-def _watch() -> None:
-    """Every 3 s: read newly saved list pages from Downloads and tell the user to go to the next page."""
-    for r in process_new():
-        st.session_state["pages_done"] = st.session_state.get("pages_done", 0) + 1
-        n = st.session_state["pages_done"]
-        line = summary_line(r)
-        st.session_state["last_page"] = f"Page {n} done. {line}"
-        if r["cards"]:
-            notify(f"Page {n} done", f"{line}\nGo to the next page and press Ctrl+S.")
-            st.toast(f"Page {n} done: {r['targets']} match. Go to the next page and press Ctrl+S.")
-        else:
-            notify("Tender247 Desk: page not read", line)
-        st.rerun()          # refresh the shortlist
-    for r in runfile.process_new():
-        line = runfile.summary_line(r)
-        st.session_state["last_run"] = line
-        st.toast(line)
-        notify("T247 Run", line)
-    for r in company.process_new():
-        line = company.summary_line(r)
-        st.session_state["last_company"] = line
-        notify("Company saved" if r["name"] else "Tender247 Desk: page not read", line)
-        st.toast(line)
-    n = st.session_state.get("pages_done", 0)
-    st.success(st.session_state.get("last_page", "Watching your Downloads… press Ctrl+S on page 1.")
-               + ("" if not n else "  \n**Go to the next page and press Ctrl+S.**"))
-
-
 def _shortlist() -> None:
     con = db()
     df = pd.read_sql("SELECT s.tender_id, s.stream, s.card_text, s.url, s.seen_at, "
@@ -159,6 +133,15 @@ def _shortlist() -> None:
     view["words"] = [", ".join(matched_words(t, kws)) for t in view["card_text"]]
     view["score"] = [len(matched_words(t, kws)) for t in view["card_text"]]
     view = view.sort_values("score", ascending=False, kind="stable")
+    if st.toggle("Highlighted view (your words marked)", value=True):
+        for _, r in view.head(60).iterrows():
+            with st.container(border=True):
+                st.markdown(f"**{r['tender_id']}** · score {r['score']} · {r['buyer_type']} · {r['status']} · "
+                            f"[Open in Chrome]({r['url']})")
+                st.markdown(highlight(r["card_text"], kws))
+        if len(view) > 60:
+            st.caption(f"Showing the top 60 of {len(view)}. Turn off the highlighted view to see all in a table.")
+        return
     st.dataframe(view[["tender_id", "score", "words", "buyer_type", "card_text", "url", "status"]], hide_index=True,
                  use_container_width=True,
                  column_config={"url": st.column_config.LinkColumn("Open", display_text="Open in Chrome"),
@@ -166,6 +149,20 @@ def _shortlist() -> None:
                                 "words": "Your words found",
                                 "buyer_type": "Buyer group",
                                 "card_text": st.column_config.TextColumn("What the list showed", width="large")})
+
+
+MD_SPECIAL = re.compile(r"([\\`*_\[\]$<>#|~])")
+
+
+def highlight(text: str, words: list[str]) -> str:
+    """The text with your words marked in orange (whole words, any case), safe to show as Markdown."""
+    safe = MD_SPECIAL.sub(r"\\\1", str(text or ""))
+    pats = [r"\s+".join(re.escape(MD_SPECIAL.sub(r"\\\1", p)) for p in str(w).split())
+            for w in sorted(words, key=len, reverse=True) if str(w).strip()]
+    if not pats:
+        return safe
+    rx = re.compile(r"(?<![A-Za-z0-9])(" + "|".join(pats) + r")(?![A-Za-z0-9])", re.I)
+    return rx.sub(lambda m: f":orange-background[**{m.group(1)}**]", safe)
 
 
 def _just_filed(since: str | None) -> None:
@@ -290,5 +287,6 @@ def _runner_step() -> None:
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="Open"),
                                 "Value": st.column_config.NumberColumn(format="₹ %d"),
                                 "Rate": st.column_config.NumberColumn(format="₹ %d")})
-    st.download_button("Download as Excel (CSV)", df.to_csv(index=False).encode("utf-8"),
-                       "bidders_by_state.csv", "text/csv")
+    from dashboard.insights import excel_bytes
+    st.download_button("Download as Excel", excel_bytes({"Bidders by state": df}), "bidders_by_state.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

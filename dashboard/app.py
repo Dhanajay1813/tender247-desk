@@ -14,8 +14,16 @@ import streamlit as st  # noqa: E402
 from common import db  # noqa: E402
 
 st.set_page_config(page_title="Tender247 Desk", layout="wide")
-PAGES = ["Start here", "Filter board", "Collect", "Dashboard"]
+PAGES = ["Today", "Start here", "Filter board", "Collect", "Dashboard"]
 page = st.sidebar.radio("Tender247 Desk", PAGES, key="page")
+
+from dashboard.watch import sidebar as watch  # noqa: E402
+
+watch()                              # Watch Downloads: in the sidebar, works on every page
+if page == "Today":
+    from dashboard.today import show as today
+    today()
+    st.stop()
 if page == "Start here":
     from dashboard.guide import show as guide
     guide()
@@ -43,6 +51,11 @@ def load():
     return t, b, docs
 
 
+def contacts() -> dict:
+    from collector.company import contacts as c
+    return c()
+
+
 with st.sidebar:
     if st.button("Re-read all Excels", use_container_width=True,
                  help="Only needed after the Excel reading rules change"):
@@ -53,4 +66,4 @@ tenders, bids, documents = load()
 if tenders.empty:
     st.info("No tenders yet. Go to **Collect** and follow the steps (or read **Start here** first).")
     st.stop()
-dashboard(tenders, bids, documents)
+dashboard(tenders, bids, documents, contacts=contacts())

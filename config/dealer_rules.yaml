@@ -18,3 +18,10 @@ rules:
   - tag: "Occasional"
     min_bids: 1
 default_tag: "Occasional"
+
+# "Dealer candidates" (Dashboard tab): per state, companies that bid often there but rarely win.
+# Akademika and the competitors you list on the Filter board are left out.
+# TODO: Dhananjay to set; these numbers are placeholders.
+candidates:
+  min_bids_in_state: 2      # at least this many bids in the state
+  max_win_rate: 0.34        # and win at most this share of them (0.34 = 1 in 3)

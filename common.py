@@ -32,7 +32,8 @@ def path(key: str) -> Path:
 
 FILTERS_FILE = CONFIG / "filters.yaml"
 EMPTY_FILTERS = {"keywords": [], "exclude": [], "buyer_groups": {}, "only_buyer_groups": False, "states": [],
-                 "portals": [], "parts": [], "value_min": 0, "value_max": 0, "closing_from": None, "closing_to": None}
+                 "portals": [], "parts": [], "value_min": 0, "value_max": 0, "closing_from": None, "closing_to": None,
+                 "competitors": []}
 
 
 def filters() -> dict:

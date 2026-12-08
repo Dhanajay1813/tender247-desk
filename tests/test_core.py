@@ -566,3 +566,79 @@ def test_bid_sheet_wins_over_pdfs(tmp_path):
     (tmp_path / "X_Bidders.csv").write_text("Company Name,Rates,Rank\nAlpha Drones,₹ 2.75 Lakh,L1\n")
     con = common.db()
     assert parse_tender(con, "R2", tmp_path) == 1
+
+
+def test_card_fields_read():
+    from collector.cardinfo import days_left, parse_card
+    c = parse_card("1|Bid Value:₹ 9.50 Lakh|EMD:₹ 19.00 K|10-12-2026 3 Days Left|T247 ID-1 Get Reminders supply of "
+                   "kits.Irrigation Department - Midnapore, West Bengal, IndiaBid / No Bid Decision")
+    assert c == {"closing_date": "2026-12-10", "value": 950000.0, "emd": 19000.0, "city": "Midnapore",
+                 "state": "West Bengal"}
+    assert parse_card("Bid Value:₹ Refer Docs|")["value"] is None
+    from datetime import date
+    assert days_left("2026-12-10", date(2026, 12, 8)) == 2 and days_left(None) is None
+
+
+def test_live_matches_sorted_and_closed_left_out():
+    from datetime import date
+    from dashboard.insights import live_matches
+    cards = pd.DataFrame({"tender_id": ["T1", "T2", "T3", "R4"], "stream": ["tenders"] * 3 + ["results"],
+                          "url": ["u"] * 4, "status": ["to open"] * 4, "seen_at": ["x"] * 4,
+                          "card_text": ["20-12-2026 IoT kit", "10-12-2026 drone", "01-12-2026 IoT", "IoT"]})
+    out = live_matches(cards, ["IoT", "drone"], date(2026, 12, 8))
+    assert list(out["tender_id"]) == ["T2", "T1"] and list(out["Days left"]) == [2, 12]
+
+
+def _results():
+    tenders = pd.DataFrame({"tender_id": ["R1", "R2", "R3"], "title": ["IoT trainer", "IoT lab", "Drone kit"],
+                            "buyer": ["ITI A", "ITI B", "Univ C"], "state": ["Kerala", "Kerala", "Goa"],
+                            "keyword": [None] * 3, "fetched_at": ["2026-12-01", "2026-12-02", "2026-12-03"],
+                            "url": ["u1", "u2", "u3"]})
+    bids = pd.DataFrame({
+        "tender_id": ["R1", "R1", "R1", "R2", "R2", "R3", "R3"],
+        "bidder": ["Big Co Pvt Ltd", "Small Traders", "Akademika Lab Solutions", "Big Co Private Limited",
+                   "Small Traders", "Akademika Lab Solutions", "Big Co Pvt Ltd"],
+        "price": [100.0, 120.0, 110.0, 200.0, 260.0, 50.0, 55.0],
+        "rank": [1, 3, 2, 1, 2, 1, 2], "is_winner": [1, 0, 0, 1, 0, 1, 0]})
+    return bids, tenders
+
+
+def test_dealer_candidates_leave_out_us_and_competitors():
+    from dashboard.insights import dealer_candidates
+    bids, tenders = _results()
+    out = dealer_candidates(bids, tenders, ["Big Co Pvt Ltd"], {"small traders": {"phone": "123"}},
+                            {"min_bids_in_state": 2, "max_win_rate": 0.34})
+    assert list(out["Company"]) == ["Small Traders"] and out["Bids"].iat[0] == 2 and out["Phone"].iat[0] == "123"
+    assert dealer_candidates(bids, tenders, [], None, {"min_bids_in_state": 2, "max_win_rate": 0.34})[
+        "Company"].tolist() == ["Small Traders"]          # Big Co wins everything: not a candidate
+
+
+def test_price_check_and_scorecard():
+    from dashboard.insights import competitor_watch, price_check, scorecard, word_prices
+    bids, tenders = _results()
+    p = price_check(bids, tenders).set_index("tender_id")
+    assert p.loc["R1", "L1 price"] == 100 and p.loc["R1", "L2 above L1 %"] == 10.0
+    assert p.loc["R1", "Our price"] == 110 and p.loc["R1", "We were above L1 %"] == 10.0
+    assert p.loc["R2", "Others above L1 % (middle)"] == 30.0
+    w = word_prices(p.reset_index(), ["IoT"]).iloc[0]
+    assert w["Results"] == 2 and w["Middle L1"] == 150
+    card = scorecard(bids, tenders)
+    assert card["bids"] == 2 and card["wins"] == 1
+    assert card["lost_to"].to_dict("records") == [{"Winner": "Big Co Pvt Ltd", "Times they beat us": 1}]
+    summ, latest = competitor_watch(bids, tenders, ["Big Co Pvt Ltd", "Nobody Ltd"])
+    s = summ.set_index("Competitor")
+    assert s.loc["Big Co Pvt Ltd", "Bids"] == 3 and s.loc["Big Co Pvt Ltd", "Wins"] == 2
+    assert s.loc["Nobody Ltd", "Bids"] == 0 and latest["Tender"].iat[0] == "Drone kit"
+
+
+def test_excel_has_one_sheet_per_table():
+    import io
+    from dashboard.insights import excel_bytes
+    data = excel_bytes({"A": pd.DataFrame({"x": [1]}), "B": pd.DataFrame(), "C": pd.DataFrame({"y": [2]})})
+    assert list(pd.read_excel(io.BytesIO(data), sheet_name=None)) == ["A", "C"]
+
+
+def test_highlight_marks_words_and_escapes():
+    from dashboard.collect import highlight
+    out = highlight("Supply of IoT kit [x] $5", ["iot"])
+    assert ":orange-background[**IoT**]" in out and r"\[x\]" in out and r"\$5" in out

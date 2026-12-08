@@ -1,0 +1,100 @@
+"""Watch (in the sidebar, on every page): every 3 s look in Downloads for what you saved and file it.
+
+- Search LIST pages (Ctrl+S)        -> shortlist; pop-up "Page N done, go to the next page"
+- T247 Run pages (extension)        -> shortlist + matched results with their bidders
+- Company Profile pages             -> companies
+- Tender / result pages (+ ZIP)     -> filed by themselves once they are a minute old (time for the ZIP to
+                                       finish), in the background, so the app never freezes.
+"""
+from __future__ import annotations
+
+import shlex
+import subprocess
+import sys
+import time
+
+import streamlit as st
+
+from collector import company, runfile
+from collector.importer import AUTO
+from collector.listpage import notify, process_new, summary_line
+from collector.pickup import _cfg, find_new, pickup
+from common import ROOT, db, now, path, settings
+
+LOG = "autofile.log"
+
+
+def sidebar() -> None:
+    """The Watch switch and its status line. Call on every page, before the page itself."""
+    with st.sidebar:
+        st.toggle("Watch Downloads", key="watch_on",
+                  help="Files what you save in Chrome (list pages, T247 Run, tender pages, company pages) "
+                       "by itself. Keep it on while you work on Tender247.")
+        if st.session_state.get("watch_on"):
+            _watch()
+
+
+@st.fragment(run_every=3)
+def _watch() -> None:
+    for r in process_new():
+        st.session_state["pages_done"] = st.session_state.get("pages_done", 0) + 1
+        n = st.session_state["pages_done"]
+        line = summary_line(r)
+        st.session_state["last_page"] = f"Page {n} done. {line}"
+        if r["cards"]:
+            notify(f"Page {n} done", f"{line}\nGo to the next page and press Ctrl+S.")
+            st.toast(f"Page {n} done: {r['targets']} match. Go to the next page and press Ctrl+S.")
+        else:
+            notify("Tender247 Desk: page not read", line)
+    for r in runfile.process_new():
+        line = runfile.summary_line(r)
+        st.session_state["last_run"] = line
+        st.toast(line)
+        notify("T247 Run", line)
+    for r in company.process_new():
+        line = company.summary_line(r)
+        st.session_state["last_company"] = line
+        notify("Company saved" if r["name"] else "Tender247 Desk: page not read", line)
+        st.toast(line)
+    _auto_file()
+    msg = st.session_state.get("last_page") or st.session_state.get("last_run") or "Watching your Downloads…"
+    st.caption("🟢 " + msg)
+    if st.session_state.get("last_filed"):
+        st.caption("📁 " + st.session_state["last_filed"])
+
+
+def _auto_file() -> None:
+    """File saved tender/result pages that are old enough; the slow part (documents, OCR) runs in the background."""
+    job = st.session_state.get("file_job")
+    if job:
+        if job["proc"].poll() is None:
+            st.caption("⏳ Filing saved tender pages…")
+            return
+        st.session_state.pop("file_job")
+        job["log"].close()
+        con = db()
+        n = con.execute("SELECT COUNT(*) FROM tenders WHERE fetched_at >= ?", (job["since"],)).fetchone()[0]
+        b = con.execute("SELECT COUNT(*) FROM bids WHERE tender_id IN (SELECT tender_id FROM tenders "
+                        "WHERE fetched_at >= ?)", (job["since"],)).fetchone()[0]
+        con.close()
+        line = (f"Filed {n} tender(s), {b} bidder row(s)." if job["proc"].returncode == 0
+                else f"Filing stopped with an error: see data/{LOG}")
+        st.session_state["last_filed"] = line
+        st.toast(line)
+        notify("Tender247 Desk", line)
+        st.rerun()
+    c = _cfg()
+    wait = float((settings().get("pickup") or {}).get("auto_file_after_seconds", 60))
+    pages, zips = find_new(c["downloads_dir"], c["max_age_hours"])
+    if not pages or any(time.time() - f.stat().st_mtime < wait for f, _ in pages):
+        return
+    if any(f.suffix.lower() in (".crdownload", ".part") for f in c["downloads_dir"].iterdir()):
+        return                                   # a download (e.g. the documents ZIP) is still running
+    pickup(AUTO)
+    log = open(path("db").parent / LOG, "a", encoding="utf-8")
+    log.write(f"\n=== {now()}\n")
+    log.flush()
+    py = shlex.quote(sys.executable)
+    proc = subprocess.Popen(["sh", "-c", f"{py} -m collector.importer && {py} -m parser.run"],
+                            cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+    st.session_state["file_job"] = {"proc": proc, "since": now(), "log": log}

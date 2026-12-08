@@ -50,6 +50,11 @@ try:
     tenders = pd.read_sql("SELECT * FROM tenders", con)
     bids = pd.read_sql("SELECT * FROM bids", con)
     documents = pd.read_sql("SELECT * FROM documents", con)
+    try:
+        rows = con.execute("SELECT key, phone, address FROM company_contacts").fetchall()
+    except sqlite3.DatabaseError:
+        rows = []
+    contacts = {k: {"phone": p or "", "address": a or ""} for k, p, a in rows}
     con.close()
 except (sqlite3.DatabaseError, pd.errors.DatabaseError) as e:
     st.error(f"That file is not a Tender247 Desk database ({e}).")
@@ -64,4 +69,4 @@ for col in ("doc_type", "original_name", "ocr_text"):
 if tenders.empty:
     st.info("The database has no tenders yet.")
     st.stop()
-show(tenders, bids, documents, f)
+show(tenders, bids, documents, f, contacts)

@@ -84,6 +84,13 @@ def board() -> None:
         st.caption("Value and dates are checked on filed tenders (Dashboard). Cards on search pages are "
                    "checked by keywords, buyers, states, portals and part.")
 
+    with st.container(border=True):
+        st.markdown("#### My competitors")
+        st.caption("Company names you want to keep an eye on, one per line (as they appear in bidder lists; "
+                   "'Pvt Ltd' and 'Private Limited' count as the same). They show on the Dashboard → **Competitors** "
+                   "tab and are left out of **Dealer candidates**. They do not filter tenders.")
+        comp = st.text_area("Competitors", "\n".join(f["competitors"]), height=110, label_visibility="collapsed")
+
     c1, c2, _ = st.columns([1, 1, 3])
     if c1.button("Save filters", type="primary", use_container_width=True):
         bg = {}
@@ -96,7 +103,8 @@ def board() -> None:
                       "only_buyer_groups": only, "states": states, "portals": prt, "parts": parts,
                       "value_min": vmin, "value_max": vmax,
                       "closing_from": dfrom.isoformat() if dfrom else None,
-                      "closing_to": dto.isoformat() if dto else None})
+                      "closing_to": dto.isoformat() if dto else None,
+                      "competitors": [w.strip() for w in comp.splitlines() if w.strip()]})
         from collector.runfile import write_config
         write_config()                          # the T247 Run extension uses the same keywords
         st.success("Saved. The Shortlist and Dashboard now use these filters.")
