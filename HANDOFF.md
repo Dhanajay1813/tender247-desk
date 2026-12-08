@@ -14,11 +14,16 @@ Newest entry on top. Every agent adds an entry before stopping.
 - **Last worked by:** Claude Code
 - **Last updated:** 2026-12-08 (session 4)
 
-## Online dashboard (2026-12-05)
-- `dashboard/online.py` = read-only Dashboard for Streamlit Community Cloud (main file path `dashboard/online.py`).
-  User uploads tenders.db (+ optional filters.yaml) per visit; nothing stored. Shared screen: `dashboard/view.py`
-  (also used by the PC app). Code is in a PRIVATE GitHub repo (Dhanajay1813/tender247-desk); `data/`,
-  `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
+## Online version (updated 2026-12-08)
+- `dashboard/online.py` = read-only Today + Analytics + Dashboard for Streamlit Community Cloud (main file path
+  `dashboard/online.py`). Visitor uploads **Tender247_online.zip** (PC app: Today → ⬇ File for the online app =
+  tenders.db backup + filters.yaml) or a bare tenders.db; used per visit, never stored. `common.use_uploaded()` points
+  db()/filters() at the upload per visit (threading.local); `common.online()` hides 👍/👎, suggestions, folders.
+  Code is in a PRIVATE GitHub repo (Dhanajay1813/tender247-desk); `data/`, `config/.env`, `config/filters.yaml` are
+  git-ignored and must stay out of it.
+- Windows-ready bits: Watch lock (msvcrt on Windows), auto-file chain without `sh`, Open the folders via os.startfile.
+  Draft portable launchers in `app/portable/` (Start-Tender247-Desk.bat, start-tender247-desk.sh,
+  requirements-app.txt), not yet packaged/tested on a real Windows PC.
 
 ## Next step (do this first)
 000. (2026-12-08, session 4) BIG FEATURE PUSH DONE, NEEDS THE FIRST REAL RUN. Plan agreed with Dhananjay: in daily

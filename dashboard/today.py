@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import streamlit as st
 
-from common import all_keywords, buyer_type, db, filters, keywords
+from common import all_keywords, buyer_type, db, filters, keywords, online
 from dashboard.filters import apply_cards
 from dashboard.feedback import NO, YES, accuracy, short, suggest_leave_outs
 from dashboard.feedback import load as load_feedback
@@ -55,8 +55,9 @@ def show() -> None:
                 "→ turn on **Watch Downloads** → save each list page (Ctrl+S).")
     else:
         st.subheader("Live tenders that match you, soonest closing first")
-        st.caption("Tell the app if a tender is useful: pick **👍 Useful** or **👎 Not for us** in the first "
-                   "column. It learns from this (see *How accurate is the matching?* below).")
+        if not online():
+            st.caption("Tell the app if a tender is useful: pick **👍 Useful** or **👎 Not for us** in the first "
+                       "column. It learns from this (see *How accurate is the matching?* below).")
         only_new = st.toggle("Only the ones new in the last 24 h")
         view = (new if only_new else live).copy()
         marks = dict(zip(fb["tender_id"], fb["verdict"]))
@@ -67,7 +68,7 @@ def show() -> None:
                 "Status", "Copies", "Link", "tender_id"]
         edited = st.data_editor(
             view[cols], hide_index=True, use_container_width=True, key="today_marks",
-            disabled=[c for c in cols if c != "Useful?"],
+            disabled=cols if online() else [c for c in cols if c != "Useful?"],
             column_config={"Useful?": st.column_config.SelectboxColumn("Useful?", options=["—", YES, NO], width="medium",
                                                                  required=True),
                            "Link": st.column_config.LinkColumn("Link", display_text="Open in Chrome"),
@@ -89,10 +90,12 @@ def show() -> None:
             st.toast("Thanks, noted.")
             st.rerun()
         st.caption("Value 'empty' = Tender247 shows 'Refer Docs'. Open a tender in Chrome to read it in full.")
-        _accuracy(fb)
+        if not online():
+            _accuracy(fb)
 
     _missing_bidders()
-    _folders()
+    if not online():
+        _folders()
 
     comps = filters()["competitors"]
     st.subheader("Your competitors lately")
@@ -124,9 +127,12 @@ def _folders() -> None:
         st.markdown("**📁 Sorted folders and Excel**: every result is filed under *Buyer group → State*, each with "
                     "a *_Summary.xlsx* (results, bidders, companies, live tenders). They update by themselves "
                     "while Watch is on. **Tender247_All.xlsx** at the top has everything.")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
+        c4.download_button("⬇ File for the online app", _online_file(), "Tender247_online.zip", "application/zip",
+                           use_container_width=True, help="Upload this one file on the online Tender247 Dashboard "
+                           "to see the same data there (Today, Analytics, Dashboard).")
         if c1.button("Open the folders", use_container_width=True):
-            subprocess.Popen(["xdg-open", str(root)])
+            _open_folder(root)
         if c2.button("Update the Excels now", use_container_width=True):
             with st.spinner("Writing Excel files…"):
                 n = len(reports.build())
@@ -189,3 +195,37 @@ def _missing_bidders() -> None:
         st.dataframe(df, hide_index=True, use_container_width=True,
                      column_config={"Link": st.column_config.LinkColumn("Link", display_text="Open"),
                                     "tender_id": None})
+
+
+def _open_folder(folder) -> None:
+    """Open a folder in the file manager on Windows, Mac or Linux."""
+    import os
+    import sys
+    if sys.platform.startswith("win"):
+        os.startfile(str(folder))
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
+
+
+def _online_file() -> bytes:
+    """tenders.db + filters.yaml in one zip, for the online version (dashboard/online.py)."""
+    import io
+    import sqlite3
+    import tempfile
+    import zipfile
+    from pathlib import Path
+
+    from common import FILTERS_FILE, path
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "tenders.db"
+        src, dst = sqlite3.connect(path("db")), sqlite3.connect(copy)
+        src.backup(dst)                      # a clean copy even while Watch is writing
+        src.close()
+        dst.close()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(copy, "tenders.db")
+            if FILTERS_FILE.exists():
+                z.write(FILTERS_FILE, "filters.yaml")
+        return buf.getvalue()
+

@@ -8,8 +8,6 @@
 """
 from __future__ import annotations
 
-import fcntl
-import shlex
 import subprocess
 import sys
 import time
@@ -35,12 +33,31 @@ def sidebar() -> None:
             _watch()
 
 
+def _lock(fh) -> None:
+    """Only one app window files at a time (Linux/Mac: flock, Windows: msvcrt)."""
+    if sys.platform.startswith("win"):
+        import msvcrt
+        msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(fh) -> None:
+    if sys.platform.startswith("win"):
+        import msvcrt
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 @st.fragment(run_every=3)
 def _watch() -> None:
     lock = open(path("db").parent / ".watch.lock", "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # another app window is filing right now: skip this turn
-    except BlockingIOError:
+        _lock(lock)                                     # another app window is filing right now: skip this turn
+    except (BlockingIOError, PermissionError, OSError):
         lock.close()
         st.caption("🟢 Watching (another app window is filing)…")
         return
@@ -49,7 +66,7 @@ def _watch() -> None:
     except FileNotFoundError:
         pass                                            # a file moved away meanwhile: it is picked up next turn
     finally:
-        fcntl.flock(lock, fcntl.LOCK_UN)
+        _unlock(lock)
         lock.close()
     msg = st.session_state.get("last_page") or st.session_state.get("last_run") or "Watching your Downloads…"
     st.caption("🟢 " + msg)
@@ -135,7 +152,8 @@ def _auto_file() -> None:
     log = open(path("db").parent / LOG, "a", encoding="utf-8")
     log.write(f"\n=== {now()}\n")
     log.flush()
-    py = shlex.quote(sys.executable)
-    proc = subprocess.Popen(["sh", "-c", f"{py} -m collector.importer && {py} -m parser.run && {py} -m collector.reports"],
+    chain = ("import subprocess, sys\nfor m in ('collector.importer', 'parser.run', 'collector.reports'):\n"
+             "    subprocess.run([sys.executable, '-m', m], check=True)")   # stops at the first failure (works on Windows too)
+    proc = subprocess.Popen([sys.executable, "-c", chain],
                             cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     st.session_state["file_job"] = {"proc": proc, "since": now(), "log": log}

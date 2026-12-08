@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -21,7 +22,26 @@ def settings() -> dict:
     return load_yaml("settings.yaml")
 
 
+_VISIT = threading.local()   # online version only: this visitor's uploaded files (each visit has its own thread)
+
+
+def use_uploaded(db_file: Path, filters_file: Path) -> None:
+    """Online version: read this visitor's uploaded database and Filter board instead of the PC files."""
+    _VISIT.db, _VISIT.filters = db_file, filters_file
+
+
+def online() -> bool:
+    """True in the online version (dashboard/online.py), where there are no folders, Chrome or Downloads."""
+    return getattr(_VISIT, "db", None) is not None
+
+
+def _filters_file() -> Path:
+    return getattr(_VISIT, "filters", None) or FILTERS_FILE
+
+
 def path(key: str) -> Path:
+    if key == "db" and online():
+        return _VISIT.db
     p = ROOT / settings()["paths"][key]
     if key != "db":
         p.mkdir(parents=True, exist_ok=True)
@@ -49,14 +69,14 @@ ABROAD_RE = re.compile(r"\b(sri lanka|nepal|bhutan|bangladesh|maldives|myanmar|a
 def filters() -> dict:
     """The filter board (written by the app's Filter board page). Empty = no limits."""
     d = {}
-    if FILTERS_FILE.exists():
-        with open(FILTERS_FILE, encoding="utf-8") as fh:
+    if _filters_file().exists():
+        with open(_filters_file(), encoding="utf-8") as fh:
             d = yaml.safe_load(fh) or {}
     return {**EMPTY_FILTERS, **{k: v for k, v in d.items() if v is not None or k.startswith("closing")}}
 
 
 def save_filters(d: dict) -> None:
-    with open(FILTERS_FILE, "w", encoding="utf-8") as f:
+    with open(_filters_file(), "w", encoding="utf-8") as f:
         f.write("# Filter board - edited in the Tender247 Desk app (Filter board page).\n")
         yaml.safe_dump({**EMPTY_FILTERS, **d}, f, allow_unicode=True, sort_keys=False)
 
