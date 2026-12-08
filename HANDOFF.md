@@ -15,6 +15,7 @@ Newest entry on top. Every agent adds an entry before stopping.
 - **Last updated:** 2026-12-08 (session 4)
 
 ## Online version (updated 2026-12-08)
+- Live at https://tender247-desk-w3zjucqmjxal8vpxtwk6v9.streamlit.app (private; invite viewers under Share).
 - `dashboard/online.py` = read-only Today + Analytics + Dashboard for Streamlit Community Cloud (main file path
   `dashboard/online.py`). Visitor uploads **Tender247_online.zip** (PC app: Today → ⬇ File for the online app =
   tenders.db backup + filters.yaml) or a bare tenders.db; used per visit, never stored. `common.use_uploaded()` points
