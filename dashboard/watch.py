@@ -59,7 +59,9 @@ def _watch() -> None:
 
 def _work() -> None:
     """One round of Watch: list pages, T247 Run pages, company pages, then saved tender pages."""
+    changed = False
     for r in process_new():
+        changed = True
         st.session_state["pages_done"] = st.session_state.get("pages_done", 0) + 1
         n = st.session_state["pages_done"]
         line = summary_line(r)
@@ -70,6 +72,7 @@ def _work() -> None:
         else:
             notify("Tender247 Desk: page not read", line)
     for r in runfile.process_new():
+        changed = True
         line = runfile.summary_line(r)
         st.session_state["last_run"] = line
         st.toast(line)
@@ -80,6 +83,25 @@ def _work() -> None:
         notify("Company saved" if r["name"] else "Tender247 Desk: page not read", line)
         st.toast(line)
     _auto_file()
+    _excels(changed)
+
+
+EXCEL_EVERY = 120   # seconds: rebuild the folder Excels at most this often while new data keeps coming
+
+
+def _excels(changed: bool) -> None:
+    """Rebuild the Excel files in the sorted folders (collector/reports.py) in the background, now and then."""
+    if changed:
+        st.session_state["excel_dirty"] = True
+    job = st.session_state.get("excel_job")
+    if job and job.poll() is None:
+        return
+    if st.session_state.get("excel_dirty") and time.time() - st.session_state.get("excel_at", 0) > EXCEL_EVERY:
+        log = open(path("data_dir") / "excels.log", "a", encoding="utf-8")
+        st.session_state["excel_job"] = subprocess.Popen([sys.executable, "-m", "collector.reports"], cwd=ROOT,
+                                                         stdout=log, stderr=subprocess.STDOUT)
+        st.session_state["excel_at"] = time.time()
+        st.session_state["excel_dirty"] = False
 
 
 def _auto_file() -> None:
@@ -114,6 +136,6 @@ def _auto_file() -> None:
     log.write(f"\n=== {now()}\n")
     log.flush()
     py = shlex.quote(sys.executable)
-    proc = subprocess.Popen(["sh", "-c", f"{py} -m collector.importer && {py} -m parser.run"],
+    proc = subprocess.Popen(["sh", "-c", f"{py} -m collector.importer && {py} -m parser.run && {py} -m collector.reports"],
                             cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     st.session_state["file_job"] = {"proc": proc, "since": now(), "log": log}

@@ -18,7 +18,7 @@ from collector import company, runfile
 from collector.pickup import _cfg, find_new, pickup
 from urllib.parse import quote_plus
 
-from common import ROOT, buyer_type, db, keywords, matched_words, settings
+from common import ROOT, buyer_type, db, filters, keywords, matched_words, settings
 from dashboard.filters import apply_cards, summary
 
 
@@ -119,7 +119,8 @@ def _shortlist() -> None:
     if df.empty:
         st.caption("Empty. Tenders from the search pages you save (step 2) appear here.")
         return
-    df["buyer_type"] = [buyer_type(t) for t in df["card_text"]]
+    groups = filters()["buyer_groups"] or {}
+    df["buyer_type"] = [buyer_type(t, groups=groups) for t in df["card_text"]]
     hits = apply_cards(df)
     todo = hits[hits["status"] == "to open"]
     st.write(f"**{len(hits)}** of {len(df)} tenders read match your filters · **{len(todo)}** still to open and save.")

@@ -58,6 +58,8 @@ dashboard/app.py       entry point; sidebar: Watch switch + pages Today / Start 
 dashboard/watch.py     Watch Downloads (sidebar, every page): list pages, T247 Run, company pages, auto-files
                        saved tender pages after pickup.auto_file_after_seconds (importer+parser in background)
 dashboard/today.py     Today page: live matching tenders by closing date, new in 24 h, competitor bids
+dashboard/analytics.py Analytics page (Power BI style): slicers, KPIs, auto findings, Altair charts, click a state bar to filter
+collector/reports.py   Excel per buyer-group / state folder + data/tenders/Tender247_All.xlsx (Watch rebuilds them, max every 2 min)
 dashboard/insights.py  dealer_candidates, price_check, word_prices, competitor_watch, scorecard, excel_bytes
 dashboard/guide.py     "Start here": daily 3-step routine + one-time setup
 dashboard/filters.py   Filter board page + apply_cards() / apply_tenders() + summary()

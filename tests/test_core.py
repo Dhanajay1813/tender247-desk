@@ -688,3 +688,9 @@ def test_run_card_place_and_winner_fallbacks():
     rows = runfile._winner_rows({"winner": "Megatech Solutions", "contract_value": "₹ 74.93 Lakh"})
     assert rows == [["COMPANY NAME", "RATES", "RANK"], ["Megatech Solutions", "₹ 74.93 Lakh", "L1"]]
     assert runfile._winner_rows({"winner": ""}) == []
+
+
+def test_result_date_from_stage():
+    from dashboard.insights import result_date
+    assert str(result_date("AOC ( 14-08-2025 )").date()) == "2025-08-14"
+    assert str(result_date("Financial (Refer To Docs.)", "2025-07-15").date()) == "2025-07-15"

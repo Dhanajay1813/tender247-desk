@@ -122,6 +122,18 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 
 ## Session log
 
+### 2026-12-08 (night) — Claude Code — folder Excels + Analytics page
+- Competitors saved (11, his "all of them"): Vi Microsystems, Nvis, Digitoad, VVDN, Techlab, Fugen Tech, Kalpana
+  Scientific, Excel Technologies, J-Tech, GM Electronics, Scientech. Dealer candidates now 4.
+- collector/reports.py: <State>_Summary.xlsx in every Buyer group/State folder (results, bidders, companies, live
+  tenders), <Group>_Summary.xlsx, Tender247_All.xlsx (+ competitors, dealer candidates, by state). Live-only states
+  get a folder too. Watch rebuilds in the background; also after auto-filing. Today page: open folders / update /
+  download buttons.
+- dashboard/analytics.py: new "Analytics" page. Speed fix: buyer_type() got groups passed once (was re-reading
+  filters.yaml per card, 3.7 s for 1,147 cards) in analytics, today, collect, reports.
+- Daily-routine test (Results Start should stop quickly) NOT done: Tender247 Results showed 0 everywhere in the
+  evening (maybe year box 2026 / site maintenance). Do it tomorrow morning.
+
 ### 2026-12-08 (evening) — Claude Code — first REAL results catch-up
 - Results list (Total Results 3.31 K) read to ~3,160 with T247 Run; stopped there at Dhananjay's wish and
   marked covered by hand (data/.results_caught_up) -> daily runs stop after 3 already-read pages.

@@ -21,7 +21,8 @@ def _cards() -> pd.DataFrame:
                      "FROM shortlist s LEFT JOIN tenders t ON t.tender_id = s.tender_id", con)
     con.close()
     if not df.empty:
-        df["buyer_type"] = [buyer_type(t) for t in df["card_text"]]
+        groups = filters()["buyer_groups"] or {}
+        df["buyer_type"] = [buyer_type(t, groups=groups) for t in df["card_text"]]
     return df
 
 
@@ -63,6 +64,8 @@ def show() -> None:
                                     "Tender": st.column_config.TextColumn("What the list showed", width="large")})
         st.caption("Value 'empty' = Tender247 shows 'Refer Docs'. Open a tender in Chrome to read it in full.")
 
+    _folders()
+
     comps = filters()["competitors"]
     st.subheader("Your competitors lately")
     if not comps:
@@ -79,3 +82,28 @@ def show() -> None:
     st.dataframe(latest.head(15), hide_index=True, use_container_width=True,
                  column_config={"Link": st.column_config.LinkColumn("Link", display_text="Open"),
                                 "Won": st.column_config.CheckboxColumn("Won")})
+
+
+def _folders() -> None:
+    """The sorted folders and their Excel files (collector/reports.py)."""
+    import subprocess
+
+    from collector import reports
+    from common import path
+    root = path("tenders_dir")
+    master = root / reports.MASTER
+    with st.container(border=True):
+        st.markdown("**📁 Sorted folders and Excel**: every result is filed under *Buyer group → State*, each with "
+                    "a *_Summary.xlsx* (results, bidders, companies, live tenders). They update by themselves "
+                    "while Watch is on. **Tender247_All.xlsx** at the top has everything.")
+        c1, c2, c3 = st.columns(3)
+        if c1.button("Open the folders", use_container_width=True):
+            subprocess.Popen(["xdg-open", str(root)])
+        if c2.button("Update the Excels now", use_container_width=True):
+            with st.spinner("Writing Excel files…"):
+                n = len(reports.build())
+            st.toast(f"{n} Excel file(s) updated")
+        if master.exists():
+            c3.download_button("⬇ Tender247_All.xlsx", master.read_bytes(), master.name,
+                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                               use_container_width=True)

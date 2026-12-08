@@ -14,7 +14,7 @@ import streamlit as st  # noqa: E402
 from common import db  # noqa: E402
 
 st.set_page_config(page_title="Tender247 Desk", layout="wide")
-PAGES = ["Today", "Start here", "Filter board", "Collect", "Dashboard"]
+PAGES = ["Today", "Analytics", "Start here", "Filter board", "Collect", "Dashboard"]
 page = st.sidebar.radio("Tender247 Desk", PAGES, key="page")
 
 from dashboard.watch import sidebar as watch  # noqa: E402
@@ -23,6 +23,10 @@ watch()                              # Watch Downloads: in the sidebar, works on
 if page == "Today":
     from dashboard.today import show as today
     today()
+    st.stop()
+if page == "Analytics":
+    from dashboard.analytics import show as analytics
+    analytics()
     st.stop()
 if page == "Start here":
     from dashboard.guide import show as guide

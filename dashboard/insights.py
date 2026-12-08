@@ -12,6 +12,7 @@ Plain functions on tables (pandas), used by the Today page and the Dashboard tab
 from __future__ import annotations
 
 import io
+import re
 from datetime import date
 
 import pandas as pd
@@ -203,3 +204,92 @@ def excel_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
         if not wrote:
             pd.DataFrame({"Note": ["No data yet"]}).to_excel(xl, sheet_name="Empty", index=False)
     return buf.getvalue()
+
+
+# ---- Analytics (the Power BI-style page) -------------------------------------------------------
+STAGE_DATE = re.compile(r"(\d{2})-(\d{2})-(\d{4})")
+
+
+def result_date(stage, fallback=None) -> pd.Timestamp | None:
+    """The date in a result's stage ('AOC ( 14-08-2025 )'), else the fallback date."""
+    m = STAGE_DATE.search(str(stage or ""))
+    if m:
+        return pd.Timestamp(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    return pd.to_datetime(fallback, errors="coerce") if fallback else None
+
+
+def results_frame(tenders: pd.DataFrame, bids: pd.DataFrame, keywords: list[str],
+                  competitors: list[str] | None = None) -> pd.DataFrame:
+    """One row per filed result: date, state, buyer group, your words, bidders, winner, L1/L2, competitor win."""
+    t = tenders[tenders["stream"] == "results"].copy()
+    if t.empty:
+        return EMPTY
+    comp = {company_key(c) for c in competitors or []}
+    b = _with_keys(bids)
+    rows = []
+    for _, r in t.iterrows():
+        g = b[b["tender_id"] == r["tender_id"]]
+        priced = g[g["price"].notna() & (g["price"] > 0)].sort_values("price")
+        win = g[g["is_winner"] == 1]
+        wkey = win["key"].iat[0] if not win.empty else ""
+        rows.append({
+            "tender_id": r["tender_id"], "Tender": r["title"], "Buyer": r["buyer"],
+            "Buyer group": r.get("buyer_type") or "Other", "State": r["state"] or "(unknown)",
+            "Date": result_date(r.get("stage"), r.get("closing_date")), "Value": r["value"],
+            "Words": matched_words(r["title"], keywords), "Bidders": len(g),
+            "Winner": win["bidder"].iat[0] if not win.empty else None,
+            "Winner is competitor": bool(wkey and any(wkey == c or wkey.startswith(c + " ") for c in comp)),
+            "L1": priced["price"].iat[0] if len(priced) else None,
+            "L2 gap %": round((priced["price"].iat[1] / priced["price"].iat[0] - 1) * 100, 1)
+            if len(priced) > 1 else None,
+            "Link": r.get("url"),
+        })
+    out = pd.DataFrame(rows)
+    out["Date"] = pd.to_datetime(out["Date"], errors="coerce")
+    out["Month"] = out["Date"].dt.to_period("M").dt.to_timestamp()
+    out["Year"] = out["Date"].dt.year.astype("Int64")
+    return out
+
+
+def auto_insights(results: pd.DataFrame, bids: pd.DataFrame, live: pd.DataFrame, competitors: list[str]) -> list[str]:
+    """Plain-English findings from the data now on screen (most useful first)."""
+    out: list[str] = []
+    if live is not None and not live.empty:
+        soon = live[live["Days left"].fillna(99) <= 7]
+        if len(soon):
+            top = soon["State"].value_counts()
+            out.append(f"**{len(soon)} live tenders close within 7 days**"
+                       + (f", most in {top.index[0]} ({top.iat[0]})." if len(top) else "."))
+        best = live.sort_values(["Score", "Days left"], ascending=[False, True]).head(1)
+        if len(best) and best["Score"].iat[0] >= 2:
+            r = best.iloc[0]
+            out.append(f"Best live match: **{str(r['Tender'])[r['Tender'].find('Reminders') + 9:][:70].strip(' |')}** "
+                       f"({r['State']}, closes {r['Closes']}, your words: {r['Your words']}).")
+    if results is None or results.empty:
+        return out or ["No results yet: run T247 Run on the Results list."]
+    st_counts = results["State"].value_counts()
+    out.append(f"**{st_counts.index[0]}** has the most relevant results ({st_counts.iat[0]} of {len(results)}).")
+    b = bids[bids["tender_id"].isin(results["tender_id"])]
+    if not b.empty:
+        g = b.groupby("bidder").agg(bids=("tender_id", "nunique"), wins=("is_winner", "sum"))
+        top_w = g.sort_values(["wins", "bids"], ascending=False).head(1)
+        if len(top_w) and top_w["wins"].iat[0] > 0:
+            out.append(f"Most wins: **{top_w.index[0]}** ({int(top_w['wins'].iat[0])} of {int(top_w['bids'].iat[0])} bids).")
+        busy = g[g["wins"] == 0].sort_values("bids", ascending=False).head(1)
+        if len(busy) and busy["bids"].iat[0] >= 3:
+            out.append(f"**{busy.index[0]}** bid {int(busy['bids'].iat[0])} times and never won: a possible dealer "
+                       "or a cover bidder.")
+    cw = results["Winner is competitor"].sum()
+    if competitors and len(results):
+        out.append(f"Your competitors won **{int(cw)} of {len(results)}** results ({cw / len(results) * 100:.0f}%).")
+    gap = results["L2 gap %"].dropna()
+    if len(gap) >= 3:
+        out.append(f"The runner-up is typically **{gap.median():.0f}%** above the winner: bids within that margin "
+                   "are competitive.")
+    avg = results.loc[results["Bidders"] > 0, "Bidders"].mean()
+    if pd.notna(avg):
+        out.append(f"On average **{avg:.1f} companies** bid per result.")
+    words = results.explode("Words")["Words"].dropna().value_counts()
+    if len(words):
+        out.append(f"Most common product word in results: **{words.index[0]}** ({words.iat[0]} results).")
+    return out
