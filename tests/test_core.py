@@ -642,3 +642,9 @@ def test_highlight_marks_words_and_escapes():
     from dashboard.collect import highlight
     out = highlight("Supply of IoT kit [x] $5", ["iot"])
     assert ":orange-background[**IoT**]" in out and r"\[x\]" in out and r"\$5" in out
+
+
+def test_clip_keeps_the_end():
+    long = "x" * 5000 + " Indian Army - Barmer, Rajasthan, India"
+    assert common.clip(long).endswith("Rajasthan, India") and len(common.clip(long)) < 3700
+    assert common.clip("short") == "short"

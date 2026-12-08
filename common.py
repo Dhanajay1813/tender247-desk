@@ -73,6 +73,12 @@ def norm(text) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
 
 
+def clip(text: str, head: int = 3000, tail: int = 600) -> str:
+    """Shorten a long card text but keep its end too (Tender247 puts buyer, city and state at the end)."""
+    text = text or ""
+    return text if len(text) <= head + tail else text[:head] + " … " + text[-tail:]
+
+
 def safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", str(text)).strip("_")[:80] or "unknown"
 
