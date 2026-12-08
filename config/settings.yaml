@@ -138,7 +138,7 @@ runner:
   long_rest_seconds: 300           # ... take a 5-minute break, then carry on
   max_pages: 200                   # safety cap: one run stops after this many NEW pages (whole list ~170);
                                    # pages read before are skipped quickly and not counted
-  known_page_gap_seconds: 2        # pages read before (no clicks): load the next 20 after 2 s
+  known_page_gap_seconds: 1        # pages read before (no clicks): load the next 20 after 1 s
   known_pages_to_stop: 3           # once the whole list was covered: stop after this many already-read pages
   list_wait_seconds: 15            # give up on a bidder list that does not open in this time
   min_score: 1                     # open bidders only if the result has at least this many of your words
