@@ -39,6 +39,11 @@
   const setBtn = () => { btn.textContent = state.running ? 'Stop' : 'Start'; };
   setBtn();
   say('Ready. Open Awarded / Total Results, then press Start.');
+  // Tender247 changes pages without reloading: show the panel only while the Results list is open.
+  const onResults = () => location.pathname.startsWith('/auth/result');
+  const showPanel = () => { panel.style.display = onResults() || state.running ? 'block' : 'none'; };
+  showPanel();
+  setInterval(showPanel, 1000);
   btn.addEventListener('click', () => {
     if (state.running) { state.stop = true; say('Stopping after this step…'); } else { run(); }
   });
