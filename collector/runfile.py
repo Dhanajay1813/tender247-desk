@@ -29,10 +29,19 @@ def write_config(folder: Path | None = None) -> Path:
            "stop_signals": (s.get("collector") or {}).get("stop_signals") or [],
            # "Show only tenders from my buyer groups" on: open bidders only when a buyer-group word is in the card
            "buyer_words": [str(w) for ws in (f["buyer_groups"] or {}).values() for w in ws or []]
-           if f["only_buyer_groups"] else []}
+           if f["only_buyer_groups"] else [],
+           "done_ids": _filed_ids()}                     # results already filed: their bidders are not opened again
     out = (folder or EXTENSION_DIR) / "runner_config.json"
     out.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
     return out
+
+
+def _filed_ids() -> list[str]:
+    """Result numbers already in the database (without the R), so T247 Run skips them."""
+    con = db()
+    rows = con.execute("SELECT tender_id FROM tenders WHERE stream='results'").fetchall()
+    con.close()
+    return [r["tender_id"][1:] for r in rows]
 
 
 def _downloads() -> tuple[Path, float]:
@@ -102,6 +111,7 @@ def process_new(downloads: Path | None = None) -> list[dict]:
         con.commit()
         con.close()
         shutil.move(str(f), done / f.name)
+        write_config()                                 # next run skips what was just filed
         out.append({"file": f.name, "page": data.get("page"), "cards": len(data.get("cards") or []),
                     "lists": len(data.get("bidders") or {}), "new": new, "filed": filed})
     return out
