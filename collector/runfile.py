@@ -26,7 +26,10 @@ def write_config(folder: Path | None = None) -> Path:
     f = filters()
     cfg = {**(s.get("runner") or {}), "keywords": [str(w) for w in f["keywords"] if str(w).strip()],
            "exclude": [str(w) for w in f["exclude"] if str(w).strip()],
-           "stop_signals": (s.get("collector") or {}).get("stop_signals") or []}
+           "stop_signals": (s.get("collector") or {}).get("stop_signals") or [],
+           # "Show only tenders from my buyer groups" on: open bidders only when a buyer-group word is in the card
+           "buyer_words": [str(w) for ws in (f["buyer_groups"] or {}).values() for w in ws or []]
+           if f["only_buyer_groups"] else []}
     out = (folder or EXTENSION_DIR) / "runner_config.json"
     out.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
     return out

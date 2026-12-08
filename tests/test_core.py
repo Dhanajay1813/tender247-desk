@@ -648,3 +648,12 @@ def test_clip_keeps_the_end():
     long = "x" * 5000 + " Indian Army - Barmer, Rajasthan, India"
     assert common.clip(long).endswith("Rajasthan, India") and len(common.clip(long)) < 3700
     assert common.clip("short") == "short"
+
+
+def test_runner_config_buyer_words_only_when_switched_on(tmp_path):
+    import json
+    from collector.runfile import write_config
+    _board(keywords=["IoT"], buyer_groups={"Education": ["university", "ITI"]}, only_buyer_groups=False)
+    assert json.loads(write_config(tmp_path).read_text())["buyer_words"] == []
+    _board(keywords=["IoT"], buyer_groups={"Education": ["university", "ITI"]}, only_buyer_groups=True)
+    assert json.loads(write_config(tmp_path).read_text())["buyer_words"] == ["university", "ITI"]

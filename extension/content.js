@@ -168,7 +168,7 @@
     Object.assign(state, { running: true, stop: false, why: '' });
     setBtn();
     const seen = new Set();
-    let page = 0, matched = 0, lists = 0;
+    let page = 0, hits = 0, lists = 0;
     try {
       while (!state.stop && page < cfg.max_pages) {
         const fresh = cards().filter(c => !seen.has(c.id));
@@ -182,7 +182,8 @@
           items.push(info);
           info.words = matched(info.text, cfg.keywords);
           if (info.words.length < (cfg.min_score || 1) || hasWord(info.text, cfg.exclude)) continue;
-          matched += 1;
+          if ((cfg.buyer_words || []).length && !hasWord(info.text, cfg.buyer_words)) continue;   // only your buyers
+          hits += 1;
           if (!(await wait(cfg.click_gap_seconds, `Page ${page}: opening bidders of ${c.id}`))) break;
           const got = await readBidders(c);
           if (got) { bidders[c.id] = got; lists += 1; }
@@ -202,7 +203,7 @@
       state.why = String(e.message || e);
     }
     const end = state.why ? `Stopped: ${state.why}.` : (page >= cfg.max_pages ? `Page limit (${cfg.max_pages}).` : 'Stopped.');
-    say(`${end} ${page} pages, ${matched} matched, ${lists} bidder lists saved.`);
+    say(`${end} ${page} pages, ${hits} matched, ${lists} bidder lists saved.`);
     Object.assign(state, { running: false, stop: false });
     setBtn();
   }
