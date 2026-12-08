@@ -122,6 +122,24 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 
 ## Session log
 
+### 2026-12-08 (late night) — Claude Code — accuracy push (approved by Dhananjay)
+- Matching: common.found_words() = specific keywords alone + broad keywords (filters.yaml weak_keywords) only with a
+  lab word (lab_words, default LAB_WORDS_DEFAULT); common.left_out_reason() = leave-out word | spare part/chip
+  (PARTS_RE) | abroad (ABROAD_RE). Used by filters._common, insights, collect, runfile, reports AND extension
+  (content.js 0.1.2, gets weak_keywords/lab_words/parts_re/abroad_re via runner_config.json). Reload extension!
+- His filters.yaml changed: 17 broad words moved to weak_keywords; +14 leave-outs (welding, SCADA, video
+  conferencing, interactive panel, furniture, beaker, flask, boiling point, geiger, as a service, web camera,
+  headphones, earphones, malware). Backup of before: scratchpad filters.before_accuracy.yaml (not durable).
+  Live matches 56 -> 35 (all removals checked by hand = junk); results shown 34 -> 26 (8 hidden, all junk).
+- live_matches dedupes the same tender (corrigendum) -> "Copies" column; Qty read from cards.
+- Today: "Useful?" 👍/👎 column (table feedback), accuracy %, suggested leave-out words (one click). Filter board:
+  Safety check (would the change hide 👍 tenders?). Results missing bidders box (runfile.INCOMPLETE_SQL).
+- Incomplete results (<=1 bidder, not AOC) are left out of done_ids/seen_ids so T247 Run reopens them;
+  runfile._update_result adds the fuller bidder list. parser.run uses GeM PDFs when sheets give <=1 row and sets
+  source GeM. Result cards carry no portal -> source stays Unknown otherwise.
+- Analytics: win rate only from 3+ bids (insights.win_rate), "based on N" note, outlier warning, KPI "Typical result
+  value" (median) instead of total.
+
 ### 2026-12-08 (night) — Claude Code — folder Excels + Analytics page
 - Competitors saved (11, his "all of them"): Vi Microsystems, Nvis, Digitoad, VVDN, Techlab, Fugen Tech, Kalpana
   Scientific, Excel Technologies, J-Tech, GM Electronics, Scientech. Dealer candidates now 4.

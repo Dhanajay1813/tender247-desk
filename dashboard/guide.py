@@ -29,14 +29,23 @@ def show() -> None:
         st.markdown("On the Results list press **Start** in the **T247 Run** box (bottom right). It opens the "
                     "bidder list of every result that matches your keywords and files it here by itself. It "
                     "stops by itself. If Tender247 shows a security check, it stops: tell Dhananjay.")
-    st.success("Done. Open **Today** to see live tenders closing soon, and **Dashboard** for bidders, dealer "
-               "candidates, prices and competitors (button **Download everything as Excel** at the top).")
+    with st.container(border=True):
+        st.markdown("### 4️⃣ Teach the app (1 minute)")
+        st.markdown("On **Today**, in the first column of the list, mark tenders **👍 Useful** or **👎 Not for us**. "
+                    "The app shows how accurate it is and suggests words to leave out: one click adds them.")
+    st.success("Done. **Today** = live tenders closing soon. **Analytics** = charts and findings (click a state bar "
+               "to filter). **Dashboard** = bidders, dealer candidates, prices, competitors. Excel files are in the "
+               "sorted folders (Today → *Open the folders*).")
 
     st.header("Sometimes")
     with st.container(border=True):
         st.markdown("- **A tender looks interesting:** open it in Chrome (from Today or Collect), press **Ctrl+S**. "
                     "For a result, also click **Download All Documents**: GeM result PDFs give prices and ranks. "
                     "With Watch on it is filed about a minute later.\n"
+                    "- **A result has no bidder list:** Today → *Results missing bidders* tells you which ones and "
+                    "what to click.\n"
+                    "- **Changing words on the Filter board:** the green/red *Safety check* box tells you before "
+                    "saving if the change would hide tenders you marked 👍.\n"
                     "- **Look up a bidder:** Collect → Step 6 (Company Profile page, then phone and address).\n"
                     "- **Tender247 logged you out:** log in again in Chrome. The app does not need the password.")
 
@@ -44,8 +53,9 @@ def show() -> None:
     f = filters()
     with st.container(border=True):
         st.markdown(f"### {'✅' if f['keywords'] else '⬜'} Filter board")
-        st.markdown("Open **Filter board**: your **keywords**, words to leave out, **buyer groups**, states, "
-                    "and **My competitors** (companies to watch). Press **Save filters**.")
+        st.markdown("Open **Filter board**: **specific words** (FPGA trainer, SDR…), **broad words** (Communication, "
+                    "IoT… they only count in lab/trainer tenders), words to leave out, **buyer groups**, states, and "
+                    "**My competitors**. Press **Save filters**.")
     with st.container(border=True):
         st.markdown("### ⬜ T247 Run in Chrome")
         st.markdown("Chrome → type **chrome://extensions** → turn on **Developer mode** (top right) → "

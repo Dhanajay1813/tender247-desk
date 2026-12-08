@@ -15,7 +15,8 @@ import shutil
 import time
 from pathlib import Path
 
-from common import ROOT, buyer_type, clip, db, has_word, filters, matched_words, now, path, settings
+from common import (ABROAD_RE, PARTS_RE, ROOT, buyer_type, clip, db, filters, found_words, has_word, lab_words,
+                    matched_words, now, path, settings)
 
 RUN_GLOB = "T247_run_*.json"
 EXTENSION_DIR = ROOT / "extension"
@@ -26,6 +27,10 @@ def write_config(folder: Path | None = None) -> Path:
     s = settings()
     f = filters()
     cfg = {**(s.get("runner") or {}), "keywords": [str(w) for w in f["keywords"] if str(w).strip()],
+           "weak_keywords": [str(w) for w in f["weak_keywords"] or [] if str(w).strip()],
+           "lab_words": [str(w) for w in lab_words(f)],
+           "skip_parts": bool(f.get("skip_parts", True)), "parts_re": PARTS_RE.pattern,
+           "only_india": bool(f.get("only_india", True)), "abroad_re": ABROAD_RE.pattern,
            "exclude": [str(w) for w in f["exclude"] if str(w).strip()],
            "stop_signals": (s.get("collector") or {}).get("stop_signals") or [],
            # "Show only tenders from my buyer groups" on: open bidders only when a buyer-group word is in the card
@@ -39,20 +44,60 @@ def write_config(folder: Path | None = None) -> Path:
     return out
 
 
+INCOMPLETE_SQL = """SELECT t.tender_id FROM tenders t WHERE t.stream='results' AND t.category!='Not_matching'
+    AND COALESCE(t.stage,'') NOT LIKE 'AOC%' AND (SELECT COUNT(*) FROM bids b WHERE b.tender_id=t.tender_id) <= 1"""
+
+
+def incomplete_ids(con=None) -> set[str]:
+    """Filed results still without a real bidder list (only the winner or nothing, not yet at AOC stage).
+    T247 Run opens them again when it meets them, so the bidders are added once Tender247 has them."""
+    own = con is None
+    con = con or db()
+    ids = {r[0] for r in con.execute(INCOMPLETE_SQL)}
+    if own:
+        con.close()
+    return ids
+
+
 def _filed_ids() -> list[str]:
-    """Result numbers already in the database (without the R), so T247 Run skips them."""
+    """Result numbers already in the database (without the R), so T247 Run skips them (not incomplete ones)."""
     con = db()
     rows = con.execute("SELECT tender_id FROM tenders WHERE stream='results'").fetchall()
+    skip = incomplete_ids(con)
     con.close()
-    return [r["tender_id"][1:] for r in rows]
+    return [r["tender_id"][1:] for r in rows if r["tender_id"] not in skip]
 
 
 def _seen_ids() -> list[str]:
-    """Result numbers already read from list pages (without the R)."""
+    """Result numbers already read from list pages (without the R); incomplete results are not counted as read."""
     con = db()
     rows = con.execute("SELECT tender_id FROM shortlist WHERE stream='results'").fetchall()
+    skip = incomplete_ids(con)
     con.close()
-    return [r["tender_id"][1:] for r in rows]
+    return [r["tender_id"][1:] for r in rows if r["tender_id"] not in skip]
+
+
+def _update_result(con, tid: str, old, card: dict, table: dict) -> str | None:
+    """A result filed before is met again: if Tender247 now lists more bidders, add them (new Bidders file)."""
+    import csv
+
+    from parser.run import parse_tender
+    have = con.execute("SELECT COUNT(*) FROM bids WHERE tender_id=?", (tid,)).fetchone()[0]
+    rows = _bid_rows(table) if table.get("rows") else []
+    con.execute("UPDATE tenders SET stage=COALESCE(?, stage) WHERE tender_id=?", (card.get("stage") or None, tid))
+    if len(rows) - 1 <= have:
+        con.commit()
+        return None
+    folder = ROOT / old["folder"]
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in folder.glob("*_Winner.csv"):     # the winner-only file is replaced by the full list
+        f.rename(f.with_suffix(".csv.old"))
+    bfile = folder / f"{old['category']}_{old['source'] or 'Unknown'}_{tid}_Bidders.csv"
+    with open(bfile, "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerows(rows)
+    n = parse_tender(con, tid, folder)
+    con.commit()
+    return f"{tid}: updated, now {n} bidders"
 
 
 def _caught_up_file() -> Path:
@@ -95,13 +140,14 @@ def _file_result(con, cfg: dict, card: dict, table: dict) -> str | None:
     from parser.run import parse_tender
     iid = str(card["result_id"])
     tid = cfg["tender247"]["streams"]["results"]["id_prefix"] + iid
-    if con.execute("SELECT 1 FROM tenders WHERE tender_id=?", (tid,)).fetchone():
-        return None
+    old = con.execute("SELECT folder, category, source FROM tenders WHERE tender_id=?", (tid,)).fetchone()
+    if old:
+        return _update_result(con, tid, old, card, table)
     fields = {"state": _place(card), "stage": card.get("stage") or None,
               "value": card.get("contract_value") or card.get("estimated_value") or None}
     info = {"stream": "results", "iid": iid, "url": card["url"], "fields": fields, "title": card.get("title"),
             "buyer": card.get("buyer"), "site": None}
-    words = matched_words(card.get("title") or card.get("text"), filters()["keywords"])
+    words = found_words(card.get("title") or card.get("text"))
     store_item(con, cfg, "results", auto_category(info, cfg), iid, card["url"], fields, card.get("title"),
                card.get("buyer"), None, _bid_rows(table) if table.get("rows") else _winner_rows(card), [],
                keyword=", ".join(words) or None, by_state=True)

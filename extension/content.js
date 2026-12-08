@@ -170,7 +170,7 @@
       say('No settings yet: open the Tender247 Desk app → Collect once, then reload this page.');
       return;
     }
-    if (!(cfg.keywords || []).length) { say('No keywords: fill the Filter board in the Desk app first.'); return; }
+    if (!(cfg.keywords || []).length && !(cfg.weak_keywords || []).length) { say('No keywords: fill the Filter board in the Desk app first.'); return; }
     Object.assign(state, { running: true, stop: false, why: '' });
     setBtn();
     const seen = new Set();
@@ -192,8 +192,12 @@
           seen.add(c.id);
           const info = cardInfo(c);
           items.push(info);
-          info.words = matched(info.text, cfg.keywords);
+          // specific words always count; broad words only next to a lab word (same rule as the Desk app)
+          const broad = (cfg.weak_keywords || []).length && hasWord(info.text, cfg.lab_words) ? cfg.weak_keywords : [];
+          info.words = matched(info.text, [...(cfg.keywords || []), ...broad]);
           if (info.words.length < (cfg.min_score || 1) || hasWord(info.text, cfg.exclude)) continue;
+          if (cfg.skip_parts && cfg.parts_re && new RegExp(cfg.parts_re, 'i').test(info.text)) continue;
+          if (cfg.only_india && cfg.abroad_re && new RegExp(cfg.abroad_re, 'i').test(info.text)) continue;
           // only your buyers: the buyer's name decides (as in the Desk app), the whole card only if no buyer is shown
           if ((cfg.buyer_words || []).length && !hasWord(info.buyer || info.text, cfg.buyer_words)) continue;
           if ((cfg.done_ids || []).includes(String(c.id))) continue;   // already filed in the Desk app

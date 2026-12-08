@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from common import ROOT, buyer_type, db, filters, keywords, path, safe_name
+from common import ROOT, all_keywords, buyer_type, db, filters, keywords, path, safe_name
 from dashboard import insights
 from dashboard.filters import apply_cards
 
@@ -43,7 +43,7 @@ def _companies(bids: pd.DataFrame, comps: list[str]) -> pd.DataFrame:
         return bids
     g = bids.groupby("bidder").agg(Bids=("tender_id", "nunique"), Wins=("is_winner", "sum"),
                                    States=("state", lambda x: ", ".join(sorted({s for s in x if s})))).reset_index()
-    g["Win rate %"] = (g["Wins"] / g["Bids"] * 100).round(0)
+    g["Win rate %"] = insights.win_rate(g["Wins"], g["Bids"])
     keys = {insights.company_key(c) for c in comps}
     g["Your competitor"] = g["bidder"].map(
         lambda n: "yes" if any(insights.company_key(n) == k or insights.company_key(n).startswith(k + " ")
@@ -114,17 +114,17 @@ def build() -> list[Path]:
     if t.empty and s.empty:
         return []
     f = filters()
-    kws, comps = keywords(), f["competitors"]
+    kws, comps = all_keywords(f), f["competitors"]
     groups = f["buyer_groups"] or {}
     t["buyer_type"] = t["category"]
     t = t[t["category"] != "Not_matching"]
-    r = insights.results_frame(t, b, kws, comps)
+    r = insights.results_frame(t, b, None, comps)
     if not r.empty:
         r = r.merge(t[["tender_id", "folder"]], on="tender_id", how="left")
         r["Folder"] = r.pop("folder")
     if not s.empty:
         s["buyer_type"] = [buyer_type(x, groups=groups) for x in s["card_text"]]
-    live = insights.live_matches(apply_cards(s), kws) if not s.empty else pd.DataFrame()
+    live = insights.live_matches(apply_cards(s)) if not s.empty else pd.DataFrame()
     if not live.empty:
         live["Buyer group"] = live["tender_id"].map(dict(zip(s["tender_id"], s["buyer_type"])))
 

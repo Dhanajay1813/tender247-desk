@@ -11,7 +11,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from common import filters, has_word, save_filters, settings
+from common import LAB_WORDS_DEFAULT, filters, found_words, has_word, left_out_reason, save_filters, settings
 
 STATES = [
     "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
@@ -45,12 +45,24 @@ def board() -> None:
 
     with st.container(border=True):
         st.markdown("#### What to look for")
-        c1, c2 = st.columns(2)
-        kw = c1.text_area("Keywords (any of them)", "\n".join(f["keywords"]), height=150,
-                          help="One per line or separated by commas. A tender matches if ANY keyword is in it. "
-                               "These also show on the Collect page, ready to copy into Tender247's search box.")
-        ex = c2.text_area("Leave out tenders with these words", "\n".join(f["exclude"]), height=150,
-                          help="One per line or separated by commas.")
+        st.caption("One word or phrase per line. **Specific words** count on their own. **Broad words** "
+                   "(like *Communication* or *multimeter*) appear in many tenders that are not yours, so they "
+                   "only count when the tender also says *lab, trainer, kit, training…* (the lab words below).")
+        c1, c2, c3 = st.columns(3)
+        kw = c1.text_area("✅ Specific words (count on their own)", "\n".join(f["keywords"]), height=180,
+                          help="Words that almost always mean a tender for you: FPGA trainer, 8051, SDR, drone…")
+        weak = c2.text_area("🟡 Broad words (count only with a lab word)", "\n".join(f["weak_keywords"] or []),
+                            height=180, help="Words that also appear in tenders that are not yours: "
+                                             "Communication, Data Acquisition, multimeter, IoT…")
+        ex = c3.text_area("⛔ Leave out tenders with these words", "\n".join(f["exclude"]), height=180,
+                          help="Any tender with one of these words is left out, even if it has your keywords.")
+        with st.expander("Lab words and automatic leave-outs"):
+            labs = st.text_area("Lab words (a broad word needs one of these in the same tender)",
+                                "\n".join(f["lab_words"] or LAB_WORDS_DEFAULT), height=120)
+            c1, c2 = st.columns(2)
+            skip_parts = c1.toggle("Leave out spare parts and single chips (part numbers, 'IC SMD', pin counts)",
+                                   value=bool(f.get("skip_parts", True)))
+            only_india = c2.toggle("Leave out tenders from other countries", value=bool(f.get("only_india", True)))
 
     with st.container(border=True):
         st.markdown("#### Buyers (your own groups)")
@@ -94,6 +106,9 @@ def board() -> None:
                    "tab and are left out of **Dealer candidates**. They do not filter tenders.")
         comp = st.text_area("Competitors", "\n".join(f["competitors"]), height=110, label_visibility="collapsed")
 
+    _safety_check({**f, "keywords": _lines(kw), "weak_keywords": _lines(weak), "exclude": _lines(ex),
+                   "lab_words": _lines(labs), "skip_parts": skip_parts, "only_india": only_india})
+
     c1, c2, _ = st.columns([1, 1, 3])
     if c1.button("Save filters", type="primary", use_container_width=True):
         bg = {}
@@ -102,7 +117,9 @@ def board() -> None:
             words = [w.strip() for w in re.split(r"[;\n]", str(row.get(WORDS) or "")) if w.strip()]
             if name and words:
                 bg[name] = words
-        save_filters({"keywords": _lines(kw), "exclude": _lines(ex), "buyer_groups": bg,
+        save_filters({"keywords": _lines(kw), "weak_keywords": _lines(weak), "exclude": _lines(ex),
+                      "lab_words": _lines(labs), "skip_parts": skip_parts, "only_india": only_india,
+                      "buyer_groups": bg,
                       "only_buyer_groups": only, "states": states, "portals": prt, "parts": parts,
                       "value_min": vmin, "value_max": vmax,
                       "closing_from": dfrom.isoformat() if dfrom else None,
@@ -112,8 +129,27 @@ def board() -> None:
         write_config()                          # the T247 Run extension uses the same keywords
         st.success("Saved. The Shortlist and Dashboard now use these filters.")
     if c2.button("Clear all", use_container_width=True):
-        save_filters({})
+        save_filters({"competitors": f["competitors"]})
         st.rerun()
+
+
+def _safety_check(new: dict) -> None:
+    """Before saving: would these words hide tenders you marked 👍 on the Today page?"""
+    from dashboard.feedback import check, load, short
+    fb = load()
+    if fb.empty:
+        st.caption("🛡️ Safety check: mark tenders 👍 / 👎 on the **Today** page, and this box will tell you if a "
+                   "change here would hide tenders you found useful.")
+        return
+    r = check(new, fb)
+    if len(r["lost"]):
+        st.error(f"🛡️ Safety check: with these words, **{len(r['lost'])} of the {r['yes']} tenders you marked 👍 "
+                 "would be hidden**. Check the words before saving:")
+        for t in r["lost"]["card_text"].head(5):
+            st.markdown(f"- {short(t)}")
+    else:
+        st.success(f"🛡️ Safety check: all {r['yes']} tenders you marked 👍 still match. "
+                   f"{r['caught']} of the {r['no']} you marked 👎 are left out.")
 
 
 def _d(v) -> date | None:
@@ -144,10 +180,9 @@ def summary(f: dict | None = None) -> str:
 
 def _common(df: pd.DataFrame, text: pd.Series, f: dict) -> pd.Series:
     keep = pd.Series(True, index=df.index)
-    if f["keywords"]:
-        keep &= text.map(lambda t: has_word(t, f["keywords"]))
-    if f["exclude"]:
-        keep &= ~text.map(lambda t: has_word(t, f["exclude"]))
+    if f["keywords"] or f["weak_keywords"]:
+        keep &= text.map(lambda t: bool(found_words(t, f)))
+    keep &= text.map(lambda t: not left_out_reason(t, f))
     if f["only_buyer_groups"] and f["buyer_groups"]:
         keep &= df["buyer_type"] != "Other"
     if f["parts"] and "stream" in df:

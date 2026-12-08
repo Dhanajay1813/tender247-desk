@@ -33,7 +33,17 @@ def path(key: str) -> Path:
 FILTERS_FILE = CONFIG / "filters.yaml"
 EMPTY_FILTERS = {"keywords": [], "exclude": [], "buyer_groups": {}, "only_buyer_groups": False, "states": [],
                  "portals": [], "parts": [], "value_min": 0, "value_max": 0, "closing_from": None, "closing_to": None,
-                 "competitors": []}
+                 "competitors": [], "weak_keywords": [], "lab_words": [], "skip_parts": True, "only_india": True}
+
+# Words that show a tender is for a lab / training (a broad keyword only counts next to one of these).
+LAB_WORDS_DEFAULT = ["lab", "labs", "laboratory", "trainer", "trainers", "training", "kit", "kits", "workbench",
+                     "work bench", "experiment", "experiments", "practical", "educational", "teaching", "test bench",
+                     "tinkering", "demonstration", "learning", "curriculum", "student", "students"]
+# Spare parts / single chips (not lab kits): part numbers, "IC, SMD", pin counts.
+PARTS_RE = re.compile(r"\b(mpn|part\s*no|part\s*number|ic\s*,?\s*smd|smd\s*ic|\d+\s*pins?)\b", re.I)
+# Tenders from other countries (Tender247 also lists some).
+ABROAD_RE = re.compile(r"\b(sri lanka|nepal|bhutan|bangladesh|maldives|myanmar|afghanistan|mauritius|africa|"
+                       r"uzbekistan|vietnam|cambodia|laos|kenya|tanzania|ghana|nigeria)\b", re.I)
 
 
 def filters() -> dict:
@@ -52,7 +62,43 @@ def save_filters(d: dict) -> None:
 
 
 def keywords() -> list[str]:
+    """Your specific keywords (count on their own)."""
     return [w for w in filters()["keywords"] if str(w).strip()]
+
+
+def all_keywords(f: dict | None = None) -> list[str]:
+    """Specific + broad keywords (for lists and slicers)."""
+    f = f or filters()
+    return [w for w in list(f["keywords"]) + list(f["weak_keywords"] or []) if str(w).strip()]
+
+
+def lab_words(f: dict | None = None) -> list[str]:
+    f = f or filters()
+    return [w for w in (f.get("lab_words") or LAB_WORDS_DEFAULT) if str(w).strip()]
+
+
+def found_words(text, f: dict | None = None) -> list[str]:
+    """Your keywords in this tender. Specific keywords always count; broad ones only when the tender also has a
+    lab word (lab, trainer, kit, training…). len() = the score."""
+    f = f or filters()
+    words = [w for w in f["keywords"] if str(w).strip()]
+    weak = [w for w in (f["weak_keywords"] or []) if str(w).strip()]
+    if weak and has_word(text, lab_words(f)):
+        words += weak
+    return matched_words(text, words)
+
+
+def left_out_reason(text, f: dict | None = None) -> str:
+    """Why this tender is left out ('' = it is not): a leave-out word, a spare part / chip, or abroad."""
+    f = f or filters()
+    hit = [w for w in f["exclude"] or [] if has_word(text, [w])]
+    if hit:
+        return f"leave-out word: {hit[0]}"
+    if f.get("skip_parts", True) and PARTS_RE.search(str(text or "")):
+        return "spare part / chip number"
+    if f.get("only_india", True) and ABROAD_RE.search(str(text or "")):
+        return "outside India"
+    return ""
 
 
 def has_word(text, words) -> bool:
@@ -166,6 +212,12 @@ CREATE TABLE IF NOT EXISTS company_results (
     title TEXT, place TEXT, state TEXT, department TEXT, ownership TEXT,
     contract_value REAL, estimated_value REAL, url TEXT,
     PRIMARY KEY (key, tender_id)
+);
+CREATE TABLE IF NOT EXISTS feedback (          -- your 👍 / 👎 on the Today page (accuracy + safety check)
+    tender_id  TEXT PRIMARY KEY,
+    verdict    TEXT,                             -- yes | no
+    card_text  TEXT,
+    at         TEXT
 );
 CREATE TABLE IF NOT EXISTS company_contacts (   -- typed in by you after a Google search
     key     TEXT PRIMARY KEY,                       -- collector.company.company_key(name)

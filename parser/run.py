@@ -27,8 +27,13 @@ def parse_tender(con, tender_id: str, folder: Path) -> int:
             rows += extract_bids(f)
         except Exception as e:  # one bad file must not stop the run
             print(f"  ! could not read {f.name}: {e}")
-    if not rows:
-        rows = _from_pdfs([f for f in files if f.suffix.lower() == ".pdf"])
+    # GeM result PDFs: used when the sheets have no bidders, or only the winner (from the list card)
+    if len(rows) <= 1:
+        pdf_rows = _from_pdfs([f for f in files if f.suffix.lower() == ".pdf"])
+        if len(pdf_rows) > len(rows):
+            rows = pdf_rows
+            con.execute("UPDATE tenders SET source='GeM' WHERE tender_id=? AND (source IS NULL OR source='Unknown')",
+                        (tender_id,))
     for b in rows:
         con.execute(
             "INSERT INTO bids(tender_id,bidder,price,rank,status,is_winner,source_file) VALUES (?,?,?,?,?,?,?)",

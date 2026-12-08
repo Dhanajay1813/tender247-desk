@@ -18,7 +18,7 @@ from collector import company, runfile
 from collector.pickup import _cfg, find_new, pickup
 from urllib.parse import quote_plus
 
-from common import ROOT, buyer_type, db, filters, keywords, matched_words, settings
+from common import ROOT, all_keywords, buyer_type, db, filters, found_words, keywords, matched_words, settings
 from dashboard.filters import apply_cards, summary
 
 
@@ -43,7 +43,7 @@ def show() -> None:
     c2.link_button("Open Tenders in Chrome (new / live)", streams["tenders"]["list_url"], use_container_width=True)
     st.markdown("In Chrome, click **Profile Query** and pick your query. No need to type keywords there: "
                 "the app checks every tender against your **Filter board** keywords by itself.")
-    kws = keywords()
+    kws = all_keywords()
 
     # ---- Step 2: go through the search pages --------------------------------------
     st.subheader("Step 2 · Go through the search pages")
@@ -130,16 +130,16 @@ def _shortlist() -> None:
     view = (df if show_all else hits).copy()
     if not show_filed:
         view = view[view["status"] == "to open"]
-    kws = keywords()
-    view["words"] = [", ".join(matched_words(t, kws)) for t in view["card_text"]]
-    view["score"] = [len(matched_words(t, kws)) for t in view["card_text"]]
+    fb = filters()
+    view["words"] = [", ".join(found_words(t, fb)) for t in view["card_text"]]
+    view["score"] = view["words"].map(lambda w: len([x for x in w.split(", ") if x]))
     view = view.sort_values("score", ascending=False, kind="stable")
     if st.toggle("Highlighted view (your words marked)", value=True):
         for _, r in view.head(60).iterrows():
             with st.container(border=True):
                 st.markdown(f"**{r['tender_id']}** · score {r['score']} · {r['buyer_type']} · {r['status']} · "
                             f"[Open in Chrome]({r['url']})")
-                st.markdown(highlight(r["card_text"], kws))
+                st.markdown(highlight(r["card_text"], all_keywords(fb)))
         if len(view) > 60:
             st.caption(f"Showing the top 60 of {len(view)}. Turn off the highlighted view to see all in a table.")
         return
@@ -258,7 +258,7 @@ def _runner_step() -> None:
                f"Pace: {r.get('click_gap_seconds', 5)} s before every click, a {r.get('batch_pause_seconds', 120)} s "
                f"rest every {r.get('pages_per_batch', 5)} pages, at most {r.get('max_pages', 25)} pages per run. "
                "It stops by itself on any security check. Uses your Filter board keywords.")
-    if not keywords():
+    if not all_keywords():
         st.warning("Add your keywords on the **Filter board** first: T247 Run only opens bidders of matching results.")
     with st.expander("Install T247 Run in Chrome (once)"):
         st.markdown("1. In Chrome open **chrome://extensions** (type it in the address bar).\n"
@@ -279,8 +279,8 @@ def _runner_step() -> None:
     pick = st.multiselect("States", states, placeholder="All states")
     if pick:
         df = df[df["State"].isin(pick)]
-    kws = keywords()
-    words = {t: matched_words(t, kws) for t in df["Tender"].dropna().unique()}
+    fb = filters()
+    words = {t: found_words(t, fb) for t in df["Tender"].dropna().unique()}
     df.insert(3, "Score", df["Tender"].map(lambda t: len(words.get(t, []))))
     df.insert(4, "Your words", df["Tender"].map(lambda t: ", ".join(words.get(t, []))))
     df = df.drop(columns=["Keyword"]).sort_values(["State", "Score"], ascending=[True, False], kind="stable")

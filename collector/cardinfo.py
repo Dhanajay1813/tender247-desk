@@ -16,10 +16,16 @@ EMD = re.compile(r"EMD\s*:\s*([^|]*)", re.I)
 PLACE = re.compile(r" - ([^,|]{2,40}), ([A-Za-z &.]{3,45}), India")
 
 
+QTY = re.compile(r"\b(?:Qty|Quantity)\s*[:\-]\s*([\d,]+)", re.I)
+
+
 def parse_card(text: str | None) -> dict:
     """{'closing_date': 'YYYY-MM-DD', 'value': ₹, 'emd': ₹, 'city': ..., 'state': ...} from a card's text."""
     t = text or ""
-    out: dict = {"closing_date": None, "value": None, "emd": None, "city": None, "state": None}
+    out: dict = {"closing_date": None, "value": None, "emd": None, "city": None, "state": None, "qty": None}
+    q = QTY.search(t := str(text or ""))
+    if q:
+        out["qty"] = int(q.group(1).replace(",", ""))
     m = CLOSING.search(t)
     if m:
         try:

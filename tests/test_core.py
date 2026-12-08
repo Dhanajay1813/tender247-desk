@@ -574,7 +574,7 @@ def test_card_fields_read():
     c = parse_card("1|Bid Value:₹ 9.50 Lakh|EMD:₹ 19.00 K|10-12-2026 3 Days Left|T247 ID-1 Get Reminders supply of "
                    "kits.Irrigation Department - Midnapore, West Bengal, IndiaBid / No Bid Decision")
     assert c == {"closing_date": "2026-12-10", "value": 950000.0, "emd": 19000.0, "city": "Midnapore",
-                 "state": "West Bengal"}
+                 "state": "West Bengal", "qty": None}
     assert parse_card("Bid Value:₹ Refer Docs|")["value"] is None
     from datetime import date
     assert days_left("2026-12-10", date(2026, 12, 8)) == 2 and days_left(None) is None
@@ -694,3 +694,39 @@ def test_result_date_from_stage():
     from dashboard.insights import result_date
     assert str(result_date("AOC ( 14-08-2025 )").date()) == "2025-08-14"
     assert str(result_date("Financial (Refer To Docs.)", "2025-07-15").date()) == "2025-07-15"
+
+
+def test_broad_words_need_a_lab_word_and_auto_leave_outs():
+    from common import EMPTY_FILTERS, found_words, left_out_reason
+    f = {**EMPTY_FILTERS, "keywords": ["FPGA"], "weak_keywords": ["Communication"], "exclude": ["welding"]}
+    assert found_words("Video conferencing headphones and communication headsets", f) == []
+    assert found_words("Communication lab trainer kit", f) == ["Communication"]
+    assert found_words("FPGA development board", f) == ["FPGA"]
+    assert left_out_reason("Submerged arc welding machine", f).startswith("leave-out")
+    assert left_out_reason("IC, SMD, FPGA, Artix 7, FCBGA 484 Pins", f) == "spare part / chip number"
+    assert left_out_reason("AI training lab at School of Signals, Kandy, Sri Lanka", f) == "outside India"
+    assert left_out_reason("FPGA trainer kit, Pune, Maharashtra, India", f) == ""
+
+
+def test_same_tender_listed_twice_shown_once():
+    import pandas as pd
+    from datetime import date
+    from dashboard.insights import live_matches
+    a = "1 | Bid Value: ₹ 1 Lakh | 20-12-2026 | T247 ID- 1 Get Reminders Supply of IoT lab kit - Pune, Maharashtra, India"
+    b = a.replace("ID- 1 Get Reminders", "ID- 2 Get Reminders Corrigendum :")
+    cards = pd.DataFrame([{"tender_id": "T1", "stream": "tenders", "card_text": a, "url": "u1"},
+                          {"tender_id": "T2", "stream": "tenders", "card_text": b, "url": "u2"}])
+    out = live_matches(cards, ["IoT"], date(2026, 12, 8))
+    assert len(out) == 1 and out["Copies"].iat[0] == 2
+
+
+def test_safety_check_finds_hidden_useful_tenders():
+    import pandas as pd
+    from common import EMPTY_FILTERS
+    from dashboard.feedback import check
+    fb = pd.DataFrame([{"tender_id": "T1", "verdict": "yes", "card_text": "FPGA trainer kit"},
+                       {"tender_id": "T2", "verdict": "no", "card_text": "FPGA chip welding"}])
+    r = check({**EMPTY_FILTERS, "keywords": ["FPGA"], "exclude": ["trainer"]}, fb)
+    assert len(r["lost"]) == 1
+    r = check({**EMPTY_FILTERS, "keywords": ["FPGA"], "exclude": ["welding"]}, fb)
+    assert len(r["lost"]) == 0 and r["caught"] == 1

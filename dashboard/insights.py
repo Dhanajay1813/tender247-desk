@@ -19,7 +19,7 @@ import pandas as pd
 
 from collector.cardinfo import days_left, parse_card
 from collector.company import company_key
-from common import load_yaml, matched_words
+from common import found_words, load_yaml, matched_words, norm
 
 EMPTY = pd.DataFrame()
 
@@ -35,9 +35,20 @@ def _with_keys(bids: pd.DataFrame) -> pd.DataFrame:
     return b
 
 
+MIN_BIDS_FOR_RATE = 3   # a win rate from 1 or 2 bids says little: left empty
+
+
+def win_rate(wins: pd.Series, bids: pd.Series) -> pd.Series:
+    """Win rate %, empty when there are fewer than 3 bids."""
+    return (wins / bids * 100).round(0).where(bids >= MIN_BIDS_FOR_RATE)
+
+
 # ---- Today -------------------------------------------------------------------------------------
-def live_matches(cards: pd.DataFrame, keywords: list[str], today: date | None = None) -> pd.DataFrame:
-    """Live tender cards (already filtered by your board) that have not closed, soonest closing first."""
+def live_matches(cards: pd.DataFrame, keywords: list[str] | None = None, today: date | None = None,
+                 f: dict | None = None) -> pd.DataFrame:
+    """Live tender cards (already filtered by your board) that have not closed, soonest closing first.
+    keywords=None = your Filter board (specific + broad-with-lab-word). The same tender listed twice (e.g. as a
+    corrigendum) is shown once, with 'Copies'."""
     if cards.empty:
         return EMPTY
     rows = []
@@ -46,9 +57,9 @@ def live_matches(cards: pd.DataFrame, keywords: list[str], today: date | None = 
         left = days_left(info["closing_date"], today)
         if left is not None and left < 0:
             continue
-        words = matched_words(c["card_text"], keywords)
-        rows.append({"Closes": info["closing_date"], "Days left": left, "Score": len(words),
-                     "Your words": ", ".join(words), "Value": info["value"], "EMD": info["emd"],
+        words = matched_words(c["card_text"], keywords) if keywords is not None else found_words(c["card_text"], f)
+        rows.append({"_key": _same_key(c["card_text"]),"Closes": info["closing_date"], "Days left": left, "Score": len(words),
+                     "Your words": ", ".join(words), "Value": info["value"], "EMD": info["emd"], "Qty": info["qty"],
                      "State": info["state"], "City": info["city"], "Tender": c["card_text"],
                      "Status": c.get("status"), "Seen": c.get("seen_at"), "Link": c["url"],
                      "tender_id": c["tender_id"]})
@@ -56,7 +67,19 @@ def live_matches(cards: pd.DataFrame, keywords: list[str], today: date | None = 
     if out.empty:
         return out
     out["Days left"] = out["Days left"].astype("Int64")
-    return out.sort_values(["Days left", "Score"], ascending=[True, False], na_position="last", kind="stable")
+    out = out.sort_values(["Days left", "Score"], ascending=[True, False], na_position="last", kind="stable")
+    out["Copies"] = out.groupby("_key")["_key"].transform("size")
+    return out.drop_duplicates("_key").drop(columns="_key")
+
+
+def _same_key(card_text: str) -> str:
+    """What makes two list cards the same tender: the tender text without Tender247's own numbers, dates and the
+    word 'corrigendum'."""
+    t = str(card_text or "")
+    if "Reminders" in t:
+        t = t[t.find("Reminders") + 9:]
+    t = re.sub(r"corrigendum\s*(to\s*the)?\s*:?", " ", t, flags=re.I)
+    return norm(t)[:160]
 
 
 # ---- Dealer candidates -------------------------------------------------------------------------
@@ -155,7 +178,7 @@ def competitor_watch(bids: pd.DataFrame, tenders: pd.DataFrame, competitors: lis
                          "Won value ₹": g.apply(lambda x: x.loc[x["is_winner"] == 1, "price"].sum(),
                                                 include_groups=False),
                          "States": g["state"].agg(lambda s: ", ".join(sorted({x for x in s if x})))}).reset_index()
-    summ["Win rate %"] = (summ["Wins"] / summ["Bids"] * 100).round(0)
+    summ["Win rate %"] = win_rate(summ["Wins"], summ["Bids"])
     missing = [c for c in names.values() if c not in set(summ["Competitor"])]
     summ = pd.concat([summ, pd.DataFrame({"Competitor": missing, "Bids": 0, "Wins": 0})], ignore_index=True)
     latest = b.sort_values("fetched_at", ascending=False)[
@@ -178,7 +201,7 @@ def scorecard(bids: pd.DataFrame, tenders: pd.DataFrame) -> dict:
         return {"bids": 0, "wins": 0, "by_state": EMPTY, "lost_to": EMPTY, "rows": EMPTY}
     g = mine.groupby(mine["state"].fillna("(state unknown)"))
     by_state = pd.DataFrame({"Bids": g["tender_id"].nunique(), "Wins": g["is_winner"].sum().astype(int)})
-    by_state["Win rate %"] = (by_state["Wins"] / by_state["Bids"] * 100).round(0)
+    by_state["Win rate %"] = win_rate(by_state["Wins"], by_state["Bids"])
     lost = mine[mine["is_winner"] != 1]["tender_id"]
     winners = b[b["tender_id"].isin(lost) & (b["is_winner"] == 1)]
     lost_to = (winners.groupby("bidder")["tender_id"].nunique().rename("Times they beat us")
@@ -236,7 +259,8 @@ def results_frame(tenders: pd.DataFrame, bids: pd.DataFrame, keywords: list[str]
             "tender_id": r["tender_id"], "Tender": r["title"], "Buyer": r["buyer"],
             "Buyer group": r.get("buyer_type") or "Other", "State": r["state"] or "(unknown)",
             "Date": result_date(r.get("stage"), r.get("closing_date")), "Value": r["value"],
-            "Words": matched_words(r["title"], keywords), "Bidders": len(g),
+            "Words": matched_words(r["title"], keywords) if keywords is not None else found_words(r["title"]),
+            "Bidders": len(g),
             "Winner": win["bidder"].iat[0] if not win.empty else None,
             "Winner is competitor": bool(wkey and any(wkey == c or wkey.startswith(c + " ") for c in comp)),
             "L1": priced["price"].iat[0] if len(priced) else None,
@@ -267,13 +291,15 @@ def auto_insights(results: pd.DataFrame, bids: pd.DataFrame, live: pd.DataFrame,
                        f"({r['State']}, closes {r['Closes']}, your words: {r['Your words']}).")
     if results is None or results.empty:
         return out or ["No results yet: run T247 Run on the Results list."]
+    if len(results) < 20:
+        out.append(f"ℹ️ Based on only **{len(results)} results** so far: treat these as early signs, not facts.")
     st_counts = results["State"].value_counts()
     out.append(f"**{st_counts.index[0]}** has the most relevant results ({st_counts.iat[0]} of {len(results)}).")
     b = bids[bids["tender_id"].isin(results["tender_id"])]
     if not b.empty:
         g = b.groupby("bidder").agg(bids=("tender_id", "nunique"), wins=("is_winner", "sum"))
         top_w = g.sort_values(["wins", "bids"], ascending=False).head(1)
-        if len(top_w) and top_w["wins"].iat[0] > 0:
+        if len(top_w) and top_w["wins"].iat[0] >= 2:
             out.append(f"Most wins: **{top_w.index[0]}** ({int(top_w['wins'].iat[0])} of {int(top_w['bids'].iat[0])} bids).")
         busy = g[g["wins"] == 0].sort_values("bids", ascending=False).head(1)
         if len(busy) and busy["bids"].iat[0] >= 3:
@@ -285,7 +311,15 @@ def auto_insights(results: pd.DataFrame, bids: pd.DataFrame, live: pd.DataFrame,
     gap = results["L2 gap %"].dropna()
     if len(gap) >= 3:
         out.append(f"The runner-up is typically **{gap.median():.0f}%** above the winner: bids within that margin "
-                   "are competitive.")
+                   f"are competitive (from {len(gap)} results with prices).")
+    val = results["Value"].dropna()
+    val = val[val > 0]
+    if len(val) >= 5:
+        big = results[results["Value"] > 10 * val.median()]
+        for _, r in big.head(2).iterrows():
+            money = f"₹ {r['Value'] / 1e7:.1f} Cr" if r["Value"] >= 1e7 else f"₹ {r['Value'] / 1e5:.1f} L"
+            out.append(f"⚠️ One very large result: **{money}** ({str(r['Tender'])[:50]}), more "
+                       f"than 10 times the typical ₹ {val.median() / 1e5:.1f} L. It can distort totals: check it.")
     avg = results.loc[results["Bidders"] > 0, "Bidders"].mean()
     if pd.notna(avg):
         out.append(f"On average **{avg:.1f} companies** bid per result.")

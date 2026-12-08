@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from collector.cardinfo import parse_card
-from common import buyer_type, db, filters, keywords
+from common import all_keywords, buyer_type, db, filters, keywords
 from dashboard import insights
 from dashboard.filters import apply_cards, apply_tenders
 
@@ -47,7 +47,7 @@ def show() -> None:
     st.title("Analytics")
     t, b, s = _load()
     f = filters()
-    kws = keywords()
+    kws = all_keywords(f)
     comps = f["competitors"]
     groups = f["buyer_groups"] or {}
 
@@ -59,10 +59,10 @@ def show() -> None:
         if use_board:
             t = apply_tenders(t)
             t = t[t["category"] != "Not_matching"]
-    rf = insights.results_frame(t, b, kws, comps)
+    rf = insights.results_frame(t, b, None, comps)
     if not s.empty:
         s["buyer_type"] = [buyer_type(x, groups=groups) for x in s["card_text"]]
-    live = insights.live_matches(apply_cards(s) if (use_board and not s.empty) else s, kws)
+    live = insights.live_matches(apply_cards(s) if (use_board and not s.empty) else s)
     if not live.empty:
         live["Buyer group"] = live["tender_id"].map(dict(zip(s["tender_id"], s["buyer_type"])))
         live["Words"] = live["Your words"].map(lambda w: [x.strip() for x in str(w).split(",") if x.strip()])
@@ -111,8 +111,12 @@ def show() -> None:
     k[1].metric("Close in 7 days", len(soon))
     k[2].metric("Results", len(r))
     k[3].metric("Companies", bb["bidder"].nunique())
-    k[4].metric("Awarded value", _money(r["Value"].sum() if not r.empty else 0))
-    k[5].metric("Bidders / result", f"{r.loc[r['Bidders'] > 0, 'Bidders'].mean():.1f}" if len(r) else "–")
+    vals = r["Value"].dropna() if not r.empty else pd.Series(dtype=float)
+    k[4].metric("Typical result value", _money(vals.median() if len(vals) else 0),
+                help=f"The middle value of {len(vals)} results (all together: {_money(vals.sum())}). The middle "
+                     "is used because one very large result would distort an average or total.")
+    k[5].metric("Bidders / result", f"{r.loc[r['Bidders'] > 0, 'Bidders'].mean():.1f}" if len(r) else "–",
+                help="Average number of companies on a result's bidder list")
     gap = r["L2 gap %"].dropna() if not r.empty else pd.Series(dtype=float)
     k[6].metric("Runner-up gap", f"{gap.median():.0f} %" if len(gap) else "–",
                 help="How far the 2nd-lowest bid typically is above the winner")
