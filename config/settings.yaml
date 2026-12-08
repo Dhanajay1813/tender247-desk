@@ -133,9 +133,9 @@ company_profile:
 runner:
   click_gap_seconds: 5             # wait before every click (LIST OF BIDDERS, scroll for more)
   pages_per_batch: 5               # after this many pages ...
-  batch_pause_seconds: 0          # TEMPORARY for the catch-up test (normal: 120) - put back after
+  batch_pause_seconds: 120         # ... rest this long
   long_rest_every_pages: 25        # after this many NEW pages (20 results each) ...
-  long_rest_seconds: 0            # TEMPORARY for the catch-up test (normal: 300) - put back after
+  long_rest_seconds: 300           # ... take a 5-minute break, then carry on
   max_pages: 200                   # safety cap: one run stops after this many NEW pages (whole list ~170);
                                    # pages read before are skipped quickly and not counted
   known_page_gap_seconds: 1        # pages read before (no clicks): load the next 20 after 1 s
