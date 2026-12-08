@@ -51,11 +51,17 @@ collector/pickup.py    moves Ctrl+S pages + Tender_<id>.zip from ~/Downloads int
 collector/listpage.py  reads saved Profile Query LIST pages into `shortlist`; desktop notification
 collector/docs.py      unzip, type and rename documents; OCR (Tesseract via PyMuPDF) for scanned PDFs
 parser/excel.py        finds the header row in any Excel, extracts bidder/price/rank/status, to_number()
-parser/run.py          parses each filed tender's Excels/CSVs into `bids`; marks winner
-dashboard/app.py       entry point; sidebar pages: Start here / Filter board / Collect / Dashboard
-dashboard/guide.py     "Start here" first-time guide
+collector/cardinfo.py  parse_card(): closing date, value, EMD, city, state from a list card's text; days_left()
+parser/run.py          parses each filed tender's Excels/CSVs into `bids` (falls back to GeM result PDFs); marks winner
+parser/gem_pdf.py      bidders from GeM "Qualified Financially" (price, rank) + "Participated" (status) PDFs
+dashboard/app.py       entry point; sidebar: Watch switch + pages Today / Start here / Filter board / Collect / Dashboard
+dashboard/watch.py     Watch Downloads (sidebar, every page): list pages, T247 Run, company pages, auto-files
+                       saved tender pages after pickup.auto_file_after_seconds (importer+parser in background)
+dashboard/today.py     Today page: live matching tenders by closing date, new in 24 h, competitor bids
+dashboard/insights.py  dealer_candidates, price_check, word_prices, competitor_watch, scorecard, excel_bytes
+dashboard/guide.py     "Start here": daily 3-step routine + one-time setup
 dashboard/filters.py   Filter board page + apply_cards() / apply_tenders() + summary()
-dashboard/collect.py   Collect page (steps 1-5), Watch fragment, shortlist, "Just filed"
+dashboard/collect.py   Collect page (steps 1-6), shortlist (highlighted view), "Just filed"
 dashboard/dealers.py   dealer_table(): per-bidder counts, wins, tag
 tests/test_core.py     pytest; made-up fixtures only (never real tender files)
 data/                  NEVER COMMIT: tenders.db, tenders/, import/, _inbox/, chrome_profile/, app.log
@@ -77,7 +83,8 @@ Folders: `data/tenders/<Buyer group>/<State>/<Results|Tenders>/<Year>/<Source>_<
 fits; `Not_matching` if the tender fails the board (kept, hidden on Dashboard by default).
 
 Filter board (`common.filters()`, keys in `common.EMPTY_FILTERS`): keywords, exclude, buyer_groups
-{name: [words]}, only_buyer_groups, states, portals, parts, value_min, value_max, closing_from, closing_to.
+{name: [words]}, only_buyer_groups, states, portals, parts, value_min, value_max, closing_from, closing_to,
+competitors (names to watch; not a filter).
 Empty = no limit. Matching is whole-word, case/punctuation-insensitive (`common.has_word`).
 
 ## 5. How to run

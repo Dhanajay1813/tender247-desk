@@ -1,67 +1,58 @@
-"""Start here: a plain step-by-step guide for a first-time user."""
+"""Start here: the daily routine in 3 steps (for anyone, no training needed), then the one-time setup."""
 from __future__ import annotations
 
 import streamlit as st
 
-from common import filters
+from collector.runfile import EXTENSION_DIR
+from common import filters, settings
 
 
 def show() -> None:
     st.title("Start here")
-    st.markdown("Tender247 Desk helps you collect tenders from **Tender247** and see who bid, at what price, "
-                "and who won. **You** browse Tender247 in your own Chrome, where you are logged in. "
-                "The app reads what you save, filters it, sorts it into folders, and shows it on the Dashboard.")
+    st.markdown("Tender247 Desk collects tenders and results from **Tender247** and shows **who bid, at what price "
+                "and who won**. You browse Tender247 in your own Chrome; the app reads what you save.")
 
+    st.header("Every day (about 15 minutes)")
+    links = settings()["tender247"]["streams"]
+    with st.container(border=True):
+        st.markdown("### 1️⃣ Switch on Watch")
+        st.markdown("In the **left sidebar** turn on **Watch Downloads**. Leave this app open the whole time.")
+    with st.container(border=True):
+        st.markdown("### 2️⃣ New tenders: save each list page")
+        st.link_button("Open Tenders in Chrome", links["tenders"]["list_url"])
+        st.markdown("In Chrome click **Active Tenders** (not *Today*) → your **Profile Query**. On **each page** of "
+                    "the list press **Ctrl+S** → **Webpage, Complete** → **Save**. A pop-up says *Page 1 done*: go "
+                    "to the next page and press **Ctrl+S** again, until the last page.")
+    with st.container(border=True):
+        st.markdown("### 3️⃣ Results: press Start")
+        st.link_button("Open Results in Chrome", links["results"]["list_url"])
+        st.markdown("On the Results list press **Start** in the **T247 Run** box (bottom right). It opens the "
+                    "bidder list of every result that matches your keywords and files it here by itself. It "
+                    "stops by itself. If Tender247 shows a security check, it stops: tell Dhananjay.")
+    st.success("Done. Open **Today** to see live tenders closing soon, and **Dashboard** for bidders, dealer "
+               "candidates, prices and competitors (button **Download everything as Excel** at the top).")
+
+    st.header("Sometimes")
+    with st.container(border=True):
+        st.markdown("- **A tender looks interesting:** open it in Chrome (from Today or Collect), press **Ctrl+S**. "
+                    "For a result, also click **Download All Documents**: GeM result PDFs give prices and ranks. "
+                    "With Watch on it is filed about a minute later.\n"
+                    "- **Look up a bidder:** Collect → Step 6 (Company Profile page, then phone and address).\n"
+                    "- **Tender247 logged you out:** log in again in Chrome. The app does not need the password.")
+
+    st.header("Once (setup)")
     f = filters()
-    ready = bool(f["keywords"] or f["buyer_groups"] or f["states"] or f["portals"])
-
     with st.container(border=True):
-        st.markdown(f"### {'✅' if ready else '1️⃣'} Once: set up your Filter board")
-        st.markdown(
-            "Open **Filter board** in the sidebar.\n"
-            "- **Keywords:** any words you want, e.g. *drone, IoT lab, trainer kit*.\n"
-            "- **Buyer groups:** name a group and give its words, e.g. group *ITI* with words *ITI, Industrial "
-            "Training Institute*, or group *Colleges* with *college, university*.\n"
-            "- **States, portals, part, value, dates:** pick only what you need. Empty means no limit.\n"
-            "- Press **Save filters**.")
-
+        st.markdown(f"### {'✅' if f['keywords'] else '⬜'} Filter board")
+        st.markdown("Open **Filter board**: your **keywords**, words to leave out, **buyer groups**, states, "
+                    "and **My competitors** (companies to watch). Press **Save filters**.")
     with st.container(border=True):
-        st.markdown("### 2️⃣ Log in to Tender247 in your own Chrome")
-        st.markdown("Open Google Chrome as usual and log in to Tender247. You only need to do this when "
-                    "Tender247 logs you out.")
+        st.markdown("### ⬜ T247 Run in Chrome")
+        st.markdown("Chrome → type **chrome://extensions** → turn on **Developer mode** (top right) → "
+                    "**Load unpacked** → choose this folder:")
+        st.code(str(EXTENSION_DIR), language=None)
+        st.markdown("Reload the Tender247 Results tab. The first time Chrome asks to **download multiple files**: "
+                    "click **Allow**.")
 
-    with st.container(border=True):
-        st.markdown("### 3️⃣ Search and save each page of results")
-        st.markdown(
-            "Go to **Collect**.\n"
-            "1. Press **Open Results in Chrome** (or Tenders), click **Profile Query** and pick your query. "
-            "No need to type keywords: the app filters by your Filter board.\n"
-            "2. Turn on **Watch for saved pages**.\n"
-            "3. On page 1 of the list in Chrome press **Ctrl+S** → choose **Webpage, Complete** → **Save**.\n"
-            "4. A pop-up says *Page 1 done*. Go to page 2 in Chrome and press **Ctrl+S** again. Repeat to the last page.\n"
-            "5. The **Shortlist** fills up with the tenders that match your Filter board.")
-
-    with st.container(border=True):
-        st.markdown("### 4️⃣ Open and save the tenders you want")
-        st.markdown(
-            "In the Shortlist, click **Open in Chrome** on a tender. On its page press **Ctrl+S** → "
-            "**Webpage, Complete** → **Save**. That is enough.\n\n"
-            "*Optional:* click **Download All Documents** on the page if you also want its PDFs and BOQ.")
-
-    with st.container(border=True):
-        st.markdown("### 5️⃣ Pick up, filter and sort")
-        st.markdown(
-            "Back in **Collect**, press **Pick up, filter and sort**. The app:\n"
-            "- moves what you saved out of Downloads,\n"
-            "- checks each tender against your Filter board,\n"
-            "- sorts it into `data/tenders/<Buyer group>/<State>/<Results or Tenders>/<Year>/`,\n"
-            "- reads buyer, state, value, bidders, prices, ranks and the winner.\n\n"
-            "Tenders that don't match go to **Not_matching**: kept, never deleted.")
-
-    with st.container(border=True):
-        st.markdown("### 6️⃣ See the results")
-        st.markdown("Open **Dashboard**: dealer view (partners, competitors), tenders, bids and documents, "
-                    "each with a CSV download.")
-
-    st.caption("Good to know: the app never opens Tender247 by itself and never downloads for you. "
-               "Everything comes from pages you save. Files in Downloads older than 12 hours are left alone.")
+    st.caption("Good to know: the app never logs in to Tender247 and never clicks there by itself, except the "
+               "T247 Run button you start. Nothing is ever deleted: tenders that don't match go to Not_matching.")

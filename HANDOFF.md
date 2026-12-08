@@ -5,13 +5,14 @@ Newest entry on top. Every agent adds an entry before stopping.
 ---
 
 ## Current status
-- **Overall:** "Tender247 Desk" desktop app works end to end on made-up pages (21 tests). Dhananjay browses
+- **Overall:** "Tender247 Desk" desktop app works end to end on made-up pages (33 tests). Database still has
+  0 tenders: NOTHING REAL HAS BEEN FILED YET. Target: in daily use by the weekend of 2026-12-12. Dhananjay browses
   Tender247 in his own Chrome and saves pages with Ctrl+S; the app reads list pages (Watch + pop-up per page),
   shortlists by his Filter board, picks up saved tender pages from ~/Downloads, filters, sorts into folders, reads
   bidders, shows the Dashboard. Not yet tried on a REAL saved list page or result page.
 - **Live collector** (`collector/run.py`): stops at Tender247's security check (exit 3), last tried 2026-12-05.
 - **Last worked by:** Claude Code
-- **Last updated:** 2026-12-07 (session 3)
+- **Last updated:** 2026-12-08 (session 4)
 
 ## Online dashboard (2026-12-05)
 - `dashboard/online.py` = read-only Dashboard for Streamlit Community Cloud (main file path `dashboard/online.py`).
@@ -20,6 +21,15 @@ Newest entry on top. Every agent adds an entry before stopping.
   `config/.env`, `config/filters.yaml` are git-ignored and must stay out of it.
 
 ## Next step (do this first)
+000. (2026-12-08, session 4) BIG FEATURE PUSH DONE, NEEDS THE FIRST REAL RUN. Plan agreed with Dhananjay: in daily
+   use by the weekend. Do in order, with him at Chrome:
+   a. He restarts the app (Desktop icon), turns on **Watch Downloads** (sidebar), installs T247 Run (Start here
+      → Once), opens Results and presses Start for 1-2 pages. Check "Bidders by state" + Dashboard tabs.
+   b. Fix what the real run shows (empty fields, missed cards). Then a bigger catch-up run.
+   c. One real Active Tenders list page (Ctrl+S) → check Today shows closing date / value / state.
+   d. One real result page + Download All ZIP → check auto-filing (sidebar "📁 Filed …") and GeM PDF bidders.
+   e. Ask him for: competitor names (Filter board → My competitors), dealer-candidate numbers
+      (dealer_rules.yaml → candidates), whether Tender247 plan has Excel export/API.
 00. (2026-12-07, session 3) T247 RUN EXTENSION BUILT, NOT YET RUN BY DHANANJAY. `extension/` (MV3, unpacked):
    Start/Stop panel on https://www.tender247.com/auth/result*. For each card matching Filter board keywords it
    clicks LIST OF BIDDERS, copies the table (full names from profile slug), Close; saves
@@ -111,6 +121,17 @@ app/tender247-desk.sh             # opens the app; check all 4 pages load
 ---
 
 ## Session log
+
+### 2026-12-08 — Claude Code — feature push for weekend rollout
+- Dhananjay asked for everything useful except an automatic backup (PC can't handle it yet).
+- GeM result PDFs → bidders (`parser/gem_pdf.py`): checked on all 53 real GeM result PDFs in the reference
+  folder (not committed): names, prices, ranks, statuses read. Used only when a tender has no bid sheet.
+- Today page; Watch moved to the sidebar (fixes app.log filling with "fragment does not exist" every 3 s when
+  leaving Collect with Watch on) and now auto-files saved tender pages in the background (Step 5 = backup).
+  A ZIP that arrives after its page was filed is NOT attached (left in Downloads): wait is 60 s.
+- Shortlist highlighted view; Dashboard tabs Dealer candidates / Prices / Competitors / Akademika; one Excel
+  download; Bidders by state download is now real .xlsx. Start here rewritten as a 3-step daily routine.
+- Not done: picture screenshots in the guide (needs real screens); automatic backup (declined by him).
 
 ### 2026-12-07 — Claude Code — T247 Run extension + bidders by state
 - Mapped Results list: 20 cards per load (scroll = next page), LIST OF BIDDERS = role=dialog table
