@@ -214,7 +214,10 @@
           save(page, items, bidders);
           say(`Page ${page} saved: ${items.length} results, ${Object.keys(bidders).length} bidder lists.`);
           if (state.stop || newPages >= cfg.max_pages) break;
-          if (newPages % cfg.pages_per_batch === 0
+          const longEvery = cfg.long_rest_every_pages || 0;
+          if (longEvery && newPages % longEvery === 0) {
+            if (!(await wait(cfg.long_rest_seconds || 300, `Break after ${newPages} new pages`))) break;
+          } else if (newPages % cfg.pages_per_batch === 0
               && !(await wait(cfg.batch_pause_seconds, `Rest after ${newPages} new pages`))) break;
         }
         if (!(await wait(cfg.click_gap_seconds, 'Loading the next 20'))) break;
