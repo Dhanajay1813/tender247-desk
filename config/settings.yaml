@@ -134,6 +134,8 @@ runner:
   click_gap_seconds: 5             # wait before every click (LIST OF BIDDERS, scroll for more)
   pages_per_batch: 5               # after this many pages ...
   batch_pause_seconds: 120         # ... rest this long
-  max_pages: 25                    # one run stops after this many pages (20 results each)
+  max_pages: 25                    # one run stops after this many NEW pages (20 results each); pages read
+                                   # before are skipped quickly and not counted
+  known_pages_to_stop: 3           # once the whole list was covered: stop after this many already-read pages
   list_wait_seconds: 15            # give up on a bidder list that does not open in this time
   min_score: 1                     # open bidders only if the result has at least this many of your words

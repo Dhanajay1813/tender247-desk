@@ -152,10 +152,10 @@
     return { head, rows: out };
   };
 
-  const save = (page, items, bidders) => {
+  const save = (page, items, bidders, end = false) => {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
     const body = JSON.stringify({ kind: 't247_run', list_url: location.href, saved_at: new Date().toISOString(),
-      page, cards: items, bidders }, null, 1);
+      page, cards: items, bidders, end }, null, 1);
     const l = document.createElement('a');
     l.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
     l.download = `T247_run_${stamp}_p${page}.json`;
@@ -174,12 +174,18 @@
     Object.assign(state, { running: true, stop: false, why: '' });
     setBtn();
     const seen = new Set();
-    let page = 0, hits = 0, lists = 0;
+    const known = new Set((cfg.seen_ids || []).map(String));      // results read in earlier runs
+    let page = 0, newPages = 0, knownStreak = 0, hits = 0, lists = 0;
     try {
-      while (!state.stop && page < cfg.max_pages) {
+      while (!state.stop && newPages < cfg.max_pages) {
         const fresh = cards().filter(c => !seen.has(c.id));
-        if (!fresh.length) { state.why = 'no more results on this list'; break; }
+        if (!fresh.length) {
+          state.why = 'reached the end of the list';
+          save(page + 1, [], {}, true);                           // tells the Desk app the whole list was covered
+          break;
+        }
         page += 1;
+        const isKnown = fresh.every(c => known.has(String(c.id)));
         const items = [], bidders = {};
         for (const c of fresh) {
           if (state.stop) break;
@@ -195,11 +201,22 @@
           const got = await readBidders(c);
           if (got) { bidders[c.id] = got; lists += 1; }
         }
-        save(page, items, bidders);
-        say(`Page ${page} saved: ${items.length} results, ${Object.keys(bidders).length} bidder lists.`);
-        if (state.stop || page >= cfg.max_pages) break;
-        if (page % cfg.pages_per_batch === 0
-            && !(await wait(cfg.batch_pause_seconds, `Rest after ${page} pages`))) break;
+        if (isKnown && !Object.keys(bidders).length) {
+          knownStreak += 1;                                       // nothing new here: no file, not counted
+          say(`Page ${page}: already read before, skipping ahead.`);
+          if (cfg.caught_up && knownStreak >= (cfg.known_pages_to_stop || 3)) {
+            state.why = 'caught up with the results read before';
+            break;
+          }
+        } else {
+          knownStreak = 0;
+          newPages += 1;
+          save(page, items, bidders);
+          say(`Page ${page} saved: ${items.length} results, ${Object.keys(bidders).length} bidder lists.`);
+          if (state.stop || newPages >= cfg.max_pages) break;
+          if (newPages % cfg.pages_per_batch === 0
+              && !(await wait(cfg.batch_pause_seconds, `Rest after ${newPages} new pages`))) break;
+        }
         if (!(await wait(cfg.click_gap_seconds, 'Loading the next 20'))) break;
         window.scrollTo(0, document.documentElement.scrollHeight);
         for (let i = 0; i < 40 && !cards().some(c => !seen.has(c.id)); i++) {
@@ -209,7 +226,7 @@
     } catch (e) {
       state.why = String(e.message || e);
     }
-    const end = state.why ? `Stopped: ${state.why}.` : (page >= cfg.max_pages ? `Page limit (${cfg.max_pages}).` : 'Stopped.');
+    const end = state.why ? `Stopped: ${state.why}.` : (newPages >= cfg.max_pages ? `Page limit (${cfg.max_pages} new pages).` : 'Stopped.');
     say(`${end} ${page} pages, ${hits} matched, ${lists} bidder lists saved.`);
     Object.assign(state, { running: false, stop: false });
     setBtn();

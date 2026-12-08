@@ -31,7 +31,9 @@ def write_config(folder: Path | None = None) -> Path:
            # "Show only tenders from my buyer groups" on: open bidders only when a buyer-group word is in the card
            "buyer_words": [str(w) for ws in (f["buyer_groups"] or {}).values() for w in ws or []]
            if f["only_buyer_groups"] else [],
-           "done_ids": _filed_ids()}                     # results already filed: their bidders are not opened again
+           "done_ids": _filed_ids(),
+           "seen_ids": _seen_ids(),                      # results already read: those pages are skipped quickly
+           "caught_up": _caught_up_file().exists()}      # whole list covered once: daily runs stop at old results                     # results already filed: their bidders are not opened again
     out = (folder or EXTENSION_DIR) / "runner_config.json"
     out.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
     return out
@@ -43,6 +45,18 @@ def _filed_ids() -> list[str]:
     rows = con.execute("SELECT tender_id FROM tenders WHERE stream='results'").fetchall()
     con.close()
     return [r["tender_id"][1:] for r in rows]
+
+
+def _seen_ids() -> list[str]:
+    """Result numbers already read from list pages (without the R)."""
+    con = db()
+    rows = con.execute("SELECT tender_id FROM shortlist WHERE stream='results'").fetchall()
+    con.close()
+    return [r["tender_id"][1:] for r in rows]
+
+
+def _caught_up_file() -> Path:
+    return path("db").parent / ".results_caught_up"
 
 
 def _downloads() -> tuple[Path, float]:
@@ -120,6 +134,8 @@ def process_new(downloads: Path | None = None) -> list[dict]:
                     filed.append(line)
         con.commit()
         con.close()
+        if data.get("end"):
+            _caught_up_file().write_text(now(), encoding="utf-8")  # a run reached the end of the Results list
         shutil.move(str(f), done / f.name)
         write_config()                                 # next run skips what was just filed
         out.append({"file": f.name, "page": data.get("page"), "cards": len(data.get("cards") or []),

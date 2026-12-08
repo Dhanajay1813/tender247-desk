@@ -17,6 +17,7 @@ def tmp_root(tmp_path, monkeypatch):
     def fake_settings():
         s = real()
         s["paths"]["db"] = str(tmp_path / "t.db")
+        s["paths"]["import_dir"] = str(tmp_path / "import")          # never the real data/import
         return s
 
     monkeypatch.setattr(common, "settings", fake_settings)
@@ -666,3 +667,14 @@ def test_run_card_failing_board_is_not_filed(tmp_path, monkeypatch):
     assert runfile._passes({"text": "Microcontroller trainer kit Anna University", "buyer": "Anna University"})
     rows = runfile._bid_rows({"head": ["COMPANY NAME"], "rows": [{"COMPANY NAME": "M%2Fs Agromach"}]})
     assert rows[1] == ["M/s Agromach"]
+
+
+def test_run_end_marks_list_covered(tmp_path, monkeypatch):
+    import json
+    from collector import runfile
+    dl = tmp_path / "dl"
+    dl.mkdir()
+    (dl / "T247_run_x_p9.json").write_text(json.dumps({"page": 9, "cards": [], "bidders": {}, "end": True}))
+    assert json.loads(runfile.write_config(tmp_path).read_text())["caught_up"] is False
+    runfile.process_new(dl)
+    assert json.loads(runfile.write_config(tmp_path).read_text())["caught_up"] is True
